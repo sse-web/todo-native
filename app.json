@@ -30,20 +30,26 @@
               "host": "oauth2redirect"
             }
           ],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
     "plugins": [
-      "expo-secure-store",
-      "expo-web-browser"
+      "expo-secure-store"
     ],
     "extra": {
       "sseAuth": {
         "issuer": "https://accounts.sse.world",
         "clientId": "sse-todo-mobile",
         "redirectUri": "sse.world.todo:/oauth2redirect",
-        "scopes": ["openid", "profile", "email"]
+        "scopes": [
+          "openid",
+          "profile",
+          "email"
+        ]
       }
     }
   }
