@@ -8,6 +8,7 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": false,
     "splash": {
+      "image": "./assets/splash-icon.png",
       "backgroundColor": "#EEF2FF",
       "resizeMode": "contain"
     },
@@ -18,7 +19,8 @@
     "android": {
       "package": "sse.world.todo",
       "adaptiveIcon": {
-        "backgroundColor": "#5B5CE6"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#5354E0"
       },
       "intentFilters": [
         {
@@ -51,6 +53,10 @@
           "email"
         ]
       }
+    },
+    "icon": "./assets/icon.png",
+    "web": {
+      "favicon": "./assets/favicon.png"
     }
   }
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import type { ScreenName } from '../types';
@@ -19,7 +19,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
 
-  const fourthTab: { id: ScreenName; label: string; icon: keyof typeof Ionicons.glyphMap } =
+  const fourthTab: { id: ScreenName; label: string; icon: string } =
     currentScreen === 'analytics'
       ? { id: 'analytics', label: 'Analytics', icon: 'bar-chart' }
       : { id: 'calendar', label: 'Calendar', icon: 'calendar' };
@@ -27,7 +27,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   const items: {
     id: ScreenName | 'fab';
     label: string;
-    icon: keyof typeof Ionicons.glyphMap;
+    icon: string;
   }[] = [
     { id: 'home', label: 'Home', icon: 'home' },
     { id: 'tasks', label: 'Tasks', icon: 'checkbox' },
@@ -60,20 +60,20 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                   transform: [{ scale: pressed ? 0.94 : 1 }],
                 },
               ]}>
-              <Ionicons name="add" size={28} color="#FFFFFF" />
+              <AppIcon name="add" size={28} color="#FFFFFF" />
             </Pressable>
           );
         }
 
         const active = currentScreen === item.id;
-        const iconName = (active ? item.icon : `${item.icon}-outline`) as keyof typeof Ionicons.glyphMap;
+        const iconName = (active ? item.icon : `${item.icon}-outline`) as string;
 
         return (
           <Pressable
             key={item.id}
             onPress={() => onNavigate(item.id as ScreenName)}
             style={styles.tabBtn}>
-            <Ionicons
+            <AppIcon
               name={iconName}
               size={22}
               color={active ? theme.brand : theme.navInactive}

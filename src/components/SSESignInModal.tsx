@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { BottomSheetModal } from './BottomSheetModal';
 import { useTheme } from '../context/ThemeContext';
 import { SSE_AUTH_CONFIG, USE_MOCK_SSE_AUTH } from '../services/sseAuth';
@@ -34,7 +34,7 @@ export const SSESignInModal: React.FC<SSESignInModalProps> = ({
     <BottomSheetModal visible={visible} title="SSE Accounts Login" onClose={onClose}>
       <View style={styles.wrap}>
         <View style={[styles.badge, { backgroundColor: theme.brandSoft }]}>
-          <Ionicons name="shield-checkmark" size={18} color={theme.brand} />
+          <AppIcon name="shield-checkmark" size={18} color={theme.brand} />
           <View style={{ flex: 1 }}>
             <Text style={[styles.badgeTitle, { color: theme.brand }]}>Single Sign-On via SSE Accounts</Text>
             <Text style={[styles.badgeSub, { color: theme.textSecondary }]}>
@@ -71,7 +71,7 @@ export const SSESignInModal: React.FC<SSESignInModalProps> = ({
             <ActivityIndicator color="#FFFFFF" />
           ) : (
             <>
-              <Ionicons name="log-in-outline" size={18} color="#FFFFFF" />
+              <AppIcon name="log-in-outline" size={18} color="#FFFFFF" />
               <Text style={styles.btnText}>Continue with SSE Accounts</Text>
             </>
           )}

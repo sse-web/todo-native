@@ -11,6 +11,7 @@ import { ProfileEditModal } from '../components/ProfileEditModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { NotificationsModal } from '../components/NotificationsModal';
 import { SSESignInModal } from '../components/SSESignInModal';
+import { UpdateModal } from '../components/UpdateModal';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { HomeScreen } from '../screens/HomeScreen';
 import { AnalyticsScreen } from '../screens/AnalyticsScreen';
@@ -28,6 +29,7 @@ export const AppNavigator: React.FC = () => {
   const { isDark, theme } = useTheme();
   const { user, signIn, signOut, updateProfile } = useAuth();
   const {
+    categories,
     notifications,
     settings,
     toastMessage,
@@ -42,6 +44,8 @@ export const AppNavigator: React.FC = () => {
     updateGoal,
     stepGoal,
     deleteGoal,
+    addCategory,
+    deleteCategory,
     markAllNotificationsRead,
     updateSettings,
   } = useAppData();
@@ -62,6 +66,7 @@ export const AppNavigator: React.FC = () => {
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [notifModalOpen, setNotifModalOpen] = useState(false);
+  const [updateModalOpen, setUpdateModalOpen] = useState(false);
 
   const navigate = (next: ScreenName, filter?: string) => {
     if (filter) setTaskInitialFilter(filter);
@@ -152,6 +157,7 @@ export const AppNavigator: React.FC = () => {
             onEditProfile={() => setProfileModalOpen(true)}
             onOpenSettings={() => setSettingsModalOpen(true)}
             onOpenNotifications={() => setNotifModalOpen(true)}
+            onOpenUpdates={() => setUpdateModalOpen(true)}
             onLogout={handleLogout}
           />
         )}
@@ -203,6 +209,9 @@ export const AppNavigator: React.FC = () => {
       <TaskModal
         visible={taskModalOpen}
         editingTask={editingTask}
+        categories={categories}
+        onAddCategory={addCategory}
+        onDeleteCategory={deleteCategory}
         onClose={() => setTaskModalOpen(false)}
         onCreate={addTask}
         onUpdate={updateTask}
@@ -257,6 +266,12 @@ export const AppNavigator: React.FC = () => {
         settings={settings}
         onClose={() => setSettingsModalOpen(false)}
         onSave={updateSettings}
+      />
+
+      <UpdateModal
+        visible={updateModalOpen}
+        onClose={() => setUpdateModalOpen(false)}
+        onToast={showToast}
       />
 
       <NotificationsModal

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { BottomSheetModal } from './BottomSheetModal';
+import { DateTimePickerModal } from './DateTimePickerModal';
+import { AppIcon } from './AppIcon';
 import { useTheme } from '../context/ThemeContext';
 import type { AppSettings } from '../types';
 
@@ -22,6 +24,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [monday, setMonday] = useState(settings.startWeekMonday);
   const [backup, setBackup] = useState(settings.autoBackup);
   const [reminder, setReminder] = useState(settings.dailyReminder);
+  const [timePickerOpen, setTimePickerOpen] = useState(false);
 
   useEffect(() => {
     setPush(settings.pushNotifications);
@@ -31,6 +34,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   }, [settings, visible]);
 
   return (
+    <>
     <BottomSheetModal visible={visible} title="App Settings" onClose={onClose}>
       <View style={styles.list}>
         <View style={[styles.row, { backgroundColor: theme.inputBg }]}>
@@ -56,14 +60,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </View>
         <View style={[styles.row, { backgroundColor: theme.inputBg }]}>
           <Text style={[styles.title, { color: theme.textPrimary }]}>Daily Reminder</Text>
-          <TextInput
-            value={reminder}
-            onChangeText={setReminder}
+          <Pressable
+            onPress={() => setTimePickerOpen(true)}
             style={[
               styles.timeInput,
-              { backgroundColor: theme.surface, borderColor: theme.border, color: theme.textPrimary },
-            ]}
-          />
+              { backgroundColor: theme.surface, borderColor: theme.border, flexDirection: 'row', alignItems: 'center', gap: 6 },
+            ]}>
+            <AppIcon name="time-outline" size={14} color={theme.brand} />
+            <Text style={{ color: theme.textPrimary, fontSize: 12.5, fontWeight: '700' }}>{reminder}</Text>
+          </Pressable>
         </View>
         <Pressable
           onPress={() => {
@@ -75,6 +80,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </Pressable>
       </View>
     </BottomSheetModal>
+    <DateTimePickerModal visible={timePickerOpen} mode="time" title="Daily Reminder Time" initialTime={reminder} onClose={() => setTimePickerOpen(false)} onConfirm={({ timeLabel }) => setReminder(timeLabel)} />
+    </>
   );
 };
 

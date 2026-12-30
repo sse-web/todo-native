@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
@@ -59,7 +59,7 @@ export const QuickNoteScreen: React.FC<QuickNoteScreenProps> = ({ onBack }) => {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <Pressable onPress={onBack} style={styles.iconBtn}>
-              <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
+              <AppIcon name="arrow-back" size={22} color={theme.textPrimary} />
             </Pressable>
             <Text style={[styles.title, { color: theme.textPrimary }]}>Quick Note</Text>
           </View>
@@ -71,11 +71,11 @@ export const QuickNoteScreen: React.FC<QuickNoteScreenProps> = ({ onBack }) => {
                   handleNewBlank();
                 }}
                 style={styles.iconBtn}>
-                <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                <AppIcon name="trash-outline" size={20} color="#EF4444" />
               </Pressable>
             )}
             <Pressable onPress={handleSave} style={styles.iconBtn}>
-              <Ionicons name="checkmark" size={24} color={theme.textPrimary} />
+              <AppIcon name="checkmark" size={24} color={theme.textPrimary} />
             </Pressable>
           </View>
         </View>
@@ -121,10 +121,10 @@ export const QuickNoteScreen: React.FC<QuickNoteScreenProps> = ({ onBack }) => {
               </Pressable>
             ))}
             <Pressable onPress={() => setBody(prev => `${prev}\n• `)} style={styles.fmtBtn}>
-              <Ionicons name="list-outline" size={18} color={theme.textPrimary} />
+              <AppIcon name="list-outline" size={18} color={theme.textPrimary} />
             </Pressable>
             <Pressable onPress={() => setBody(prev => `${prev}\n1. `)} style={styles.fmtBtn}>
-              <Ionicons name="reorder-three-outline" size={20} color={theme.textPrimary} />
+              <AppIcon name="reorder-three-outline" size={20} color={theme.textPrimary} />
             </Pressable>
           </View>
 
@@ -168,8 +168,8 @@ export const QuickNoteScreen: React.FC<QuickNoteScreenProps> = ({ onBack }) => {
                   },
                 ]}>
                 <View style={[styles.noteIcon, { backgroundColor: isDark ? acc.darkBg : acc.lightBg }]}>
-                  <Ionicons
-                    name={n.icon as keyof typeof Ionicons.glyphMap}
+                  <AppIcon
+                    name={n.icon as string}
                     size={20}
                     color={isDark ? acc.darkText : acc.lightText}
                   />
@@ -178,7 +178,7 @@ export const QuickNoteScreen: React.FC<QuickNoteScreenProps> = ({ onBack }) => {
                   <Text style={[styles.noteTitle, { color: theme.textPrimary }]}>{n.title}</Text>
                   <Text style={[styles.noteDate, { color: theme.textMuted }]}>{n.date}</Text>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={theme.textMuted} />
+                <AppIcon name="chevron-forward" size={18} color={theme.textMuted} />
               </Pressable>
             );
           })}
@@ -192,7 +192,7 @@ export const QuickNoteScreen: React.FC<QuickNoteScreenProps> = ({ onBack }) => {
           styles.fab,
           { backgroundColor: theme.brand, bottom: Math.max(insets.bottom, 18) + 8 },
         ]}>
-        <Ionicons name="add" size={28} color="#FFFFFF" />
+        <AppIcon name="add" size={28} color="#FFFFFF" />
       </Pressable>
     </View>
   );

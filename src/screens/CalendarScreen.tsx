@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
@@ -38,11 +38,11 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
       {/* Month Switcher */}
       <View style={styles.monthRow}>
         <Pressable onPress={() => setMonthLabel(m => (m === 'April 2025' ? 'March 2025' : 'April 2025'))}>
-          <Ionicons name="chevron-back" size={20} color={theme.textSecondary} />
+          <AppIcon name="chevron-back" size={20} color={theme.textSecondary} />
         </Pressable>
         <Text style={[styles.monthText, { color: theme.textPrimary }]}>{monthLabel}</Text>
         <Pressable onPress={() => setMonthLabel(m => (m === 'April 2025' ? 'May 2025' : 'April 2025'))}>
-          <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+          <AppIcon name="chevron-forward" size={20} color={theme.textSecondary} />
         </Pressable>
       </View>
 
@@ -107,7 +107,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
                     <Text style={[styles.eventTitle, { color: theme.textPrimary }]}>{ev.title}</Text>
                     <Text style={[styles.eventMeta, { color: theme.textSecondary }]}>{ev.meta}</Text>
                   </View>
-                  <Ionicons name="pencil-outline" size={15} color={theme.textMuted} />
+                  <AppIcon name="pencil-outline" size={15} color={theme.textMuted} />
                 </Pressable>
               </View>
             );
@@ -116,7 +116,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
       </View>
 
       <Pressable onPress={onAddEvent} style={[styles.addBtn, { backgroundColor: theme.brand }]}>
-        <Ionicons name="add" size={20} color="#FFFFFF" />
+        <AppIcon name="add" size={20} color="#FFFFFF" />
         <Text style={styles.addBtnText}>Add Event</Text>
       </Pressable>
     </ScrollView>

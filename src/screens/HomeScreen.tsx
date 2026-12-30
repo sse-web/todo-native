@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProgressRing } from '../components/ProgressRing';
 import { useAuth } from '../context/AuthContext';
@@ -35,7 +35,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const kpis: {
     label: string;
     value: number;
-    icon: keyof typeof Ionicons.glyphMap;
+    icon: string;
     color: AccentColor;
     targetFilter: string;
   }[] = [
@@ -47,7 +47,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const quickActions: {
     label: string;
-    icon: keyof typeof Ionicons.glyphMap;
+    icon: string;
     color: AccentColor;
     onPress: () => void;
   }[] = [
@@ -77,7 +77,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           <Pressable
             onPress={onOpenNotifications}
             style={[styles.iconBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Ionicons name="notifications-outline" size={20} color={theme.textPrimary} />
+            <AppIcon name="notifications-outline" size={20} color={theme.textPrimary} />
             {unreadCount > 0 && <View style={styles.dot} />}
           </Pressable>
           <Pressable onPress={() => onNavigate('profile')} style={styles.avatarWrap}>
@@ -92,7 +92,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <View style={styles.cardHeader}>
           <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Daily Progress</Text>
-          <Ionicons name="chevron-forward" size={18} color={theme.textMuted} />
+          <AppIcon name="chevron-forward" size={18} color={theme.textMuted} />
         </View>
         <View style={styles.progressRow}>
           <ProgressRing percentage={stats.dailyPct} size={86} strokeWidth={8} />
@@ -117,7 +117,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               onPress={() => onNavigate('tasks', k.targetFilter)}
               style={[styles.kpiCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
               <View style={[styles.kpiIcon, { backgroundColor: isDark ? acc.darkBg : acc.lightBg }]}>
-                <Ionicons name={k.icon} size={20} color={isDark ? acc.darkText : acc.lightText} />
+                <AppIcon name={k.icon} size={20} color={isDark ? acc.darkText : acc.lightText} />
               </View>
               <View>
                 <Text style={[styles.kpiLabel, { color: theme.textMuted }]}>{k.label}</Text>
@@ -137,7 +137,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             return (
               <Pressable key={qa.label} onPress={qa.onPress} style={styles.qaItem}>
                 <View style={[styles.qaIconBox, { backgroundColor: isDark ? acc.darkBg : acc.lightBg }]}>
-                  <Ionicons name={qa.icon} size={22} color={isDark ? acc.darkText : acc.lightText} />
+                  <AppIcon name={qa.icon} size={22} color={isDark ? acc.darkText : acc.lightText} />
                 </View>
                 <Text style={[styles.qaLabel, { color: theme.textSecondary }]}>{qa.label}</Text>
               </Pressable>
@@ -169,7 +169,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     ? { backgroundColor: theme.success, borderColor: theme.success }
                     : { borderColor: theme.textMuted },
                 ]}>
-                {task.completed && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+                {task.completed && <AppIcon name="checkmark" size={14} color="#FFFFFF" />}
               </Pressable>
               <Pressable onPress={() => onEditTask(task)} style={{ flex: 1 }}>
                 <Text
@@ -186,7 +186,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <Text style={[styles.taskTime, { color: theme.textMuted }]}>{task.time}</Text>
               </Pressable>
               <Pressable onPress={() => onEditTask(task)} style={styles.editIconBtn}>
-                <Ionicons name="pencil-outline" size={16} color={theme.textMuted} />
+                <AppIcon name="pencil-outline" size={16} color={theme.textMuted} />
               </Pressable>
             </View>
           ))}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
@@ -13,6 +13,7 @@ interface ProfileScreenProps {
   onEditProfile: () => void;
   onOpenSettings: () => void;
   onOpenNotifications: () => void;
+  onOpenUpdates: () => void;
   onLogout: () => void;
 }
 
@@ -21,6 +22,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onEditProfile,
   onOpenSettings,
   onOpenNotifications,
+  onOpenUpdates,
   onLogout,
 }) => {
   const { isDark, theme, toggleTheme } = useTheme();
@@ -34,7 +36,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const menuRows: {
     key: string;
     label: string;
-    icon: keyof typeof Ionicons.glyphMap;
+    icon: string;
     rightText?: string;
     badge?: number;
     onPress: () => void;
@@ -48,6 +50,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       icon: 'help-circle-outline',
       onPress: () => showToast('Support: support@sse.world'),
     },
+    { key: 'updates', label: 'App Updates & Patches', icon: 'cloud-download-outline', rightText: 'v1.0.0', onPress: onOpenUpdates },
     { key: 'settings', label: 'Settings', icon: 'settings-outline', onPress: onOpenSettings },
   ];
 
@@ -66,11 +69,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
           <View style={styles.avatarWrap}>
             <Image source={require('../../assets/avatar-default.png')} style={styles.avatar} />
             <Pressable onPress={onEditProfile} style={[styles.avatarEdit, { backgroundColor: theme.brand }]}>
-              <Ionicons name="pencil" size={13} color="#FFFFFF" />
+              <AppIcon name="pencil" size={13} color="#FFFFFF" />
             </Pressable>
           </View>
           <Pressable onPress={onOpenSettings} style={styles.settingsCircle}>
-            <Ionicons name="settings-outline" size={20} color="#FFFFFF" />
+            <AppIcon name="settings-outline" size={20} color="#FFFFFF" />
           </Pressable>
         </View>
 
@@ -112,7 +115,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 idx > 0 && { borderTopWidth: 1, borderTopColor: theme.border },
               ]}>
               <View style={styles.menuLeft}>
-                <Ionicons
+                <AppIcon
                   name={row.icon}
                   size={20}
                   color={row.key === 'theme' && isDark ? '#FBBF24' : theme.textSecondary}
@@ -128,7 +131,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 {row.rightText && (
                   <Text style={[styles.rightText, { color: theme.textMuted }]}>{row.rightText}</Text>
                 )}
-                <Ionicons name="chevron-forward" size={18} color={theme.textMuted} />
+                <AppIcon name="chevron-forward" size={18} color={theme.textMuted} />
               </View>
             </Pressable>
           ))}
@@ -137,7 +140,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         <Pressable
           onPress={onLogout}
           style={[styles.logoutBtn, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
-          <Ionicons name="log-out-outline" size={18} color={theme.textPrimary} />
+          <AppIcon name="log-out-outline" size={18} color={theme.textPrimary} />
           <Text style={[styles.logoutText, { color: theme.textPrimary }]}>Log Out</Text>
         </Pressable>
       </View>

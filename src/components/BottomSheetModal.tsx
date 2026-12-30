@@ -9,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { useTheme } from '../context/ThemeContext';
 
 interface BottomSheetModalProps {
@@ -46,7 +46,7 @@ export const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
             <Pressable
               onPress={onClose}
               style={[styles.closeBtn, { backgroundColor: theme.surfaceMuted }]}>
-              <Ionicons name="close" size={18} color={theme.textSecondary} />
+              <AppIcon name="close" size={18} color={theme.textSecondary} />
             </Pressable>
           </View>
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">

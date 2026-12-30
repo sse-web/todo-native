@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from './AppIcon';
 import { BottomSheetModal } from './BottomSheetModal';
 import { useTheme } from '../context/ThemeContext';
 import { ACCENT_MAP } from '../theme/colors';
@@ -29,7 +29,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     key: string;
     title: string;
     sub: string;
-    icon: keyof typeof Ionicons.glyphMap;
+    icon: string;
     color: AccentColor;
     onPress: () => void;
   }[] = [
@@ -52,7 +52,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                 styles.tile,
                 { backgroundColor: isDark ? acc.darkBg : acc.lightBg },
               ]}>
-              <Ionicons
+              <AppIcon
                 name={it.icon}
                 size={22}
                 color={isDark ? acc.darkText : acc.lightText}

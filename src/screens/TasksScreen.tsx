@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
@@ -57,14 +57,14 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
         <Pressable
           onPress={onAddTask}
           style={[styles.addBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <Ionicons name="add" size={20} color={theme.brand} />
+          <AppIcon name="add" size={20} color={theme.brand} />
         </Pressable>
       </View>
 
       {/* Search + Priority Filter */}
       <View style={styles.searchRow}>
         <View style={[styles.searchBox, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
-          <Ionicons name="search" size={18} color={theme.textMuted} />
+          <AppIcon name="search" size={18} color={theme.textMuted} />
           <TextInput
             value={search}
             onChangeText={setSearch}
@@ -74,7 +74,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
           />
           {search.length > 0 && (
             <Pressable onPress={() => setSearch('')}>
-              <Ionicons name="close-circle" size={17} color={theme.textMuted} />
+              <AppIcon name="close-circle" size={17} color={theme.textMuted} />
             </Pressable>
           )}
         </View>
@@ -87,7 +87,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
               borderColor: priorityFilter !== 'All' ? theme.brand : theme.border,
             },
           ]}>
-          <Ionicons
+          <AppIcon
             name="options-outline"
             size={18}
             color={priorityFilter !== 'All' ? '#FFFFFF' : theme.textSecondary}
@@ -152,7 +152,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                       backgroundColor: task.completed ? theme.success : 'transparent',
                     },
                   ]}>
-                  {task.completed && <Ionicons name="checkmark" size={13} color="#FFFFFF" />}
+                  {task.completed && <AppIcon name="checkmark" size={13} color="#FFFFFF" />}
                 </Pressable>
                 <Pressable onPress={() => onEditTask(task)} style={{ flex: 1 }}>
                   <Text
@@ -167,7 +167,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                     {task.title}
                   </Text>
                   <View style={styles.metaRow}>
-                    <Ionicons
+                    <AppIcon
                       name={task.time === 'Tomorrow' ? 'calendar-outline' : 'time-outline'}
                       size={12}
                       color={theme.textMuted}

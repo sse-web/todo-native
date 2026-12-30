@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../components/AppIcon';
 import Svg, { Circle, Defs, LinearGradient as SvgGrad, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProgressRing } from '../components/ProgressRing';
@@ -51,16 +51,16 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBack }) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Pressable onPress={onBack} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={22} color={theme.textPrimary} />
+            <AppIcon name="arrow-back" size={22} color={theme.textPrimary} />
           </Pressable>
           <Text style={[styles.title, { color: theme.textPrimary }]}>Analytics</Text>
         </View>
         <Pressable
           onPress={() => setRange(r => (r === 'This Week' ? 'This Month' : 'This Week'))}
           style={[styles.rangePill, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          <Ionicons name="calendar-outline" size={14} color={theme.textMuted} />
+          <AppIcon name="calendar-outline" size={14} color={theme.textMuted} />
           <Text style={[styles.rangeText, { color: theme.textPrimary }]}>{range}</Text>
-          <Ionicons name="chevron-down" size={14} color={theme.textMuted} />
+          <AppIcon name="chevron-down" size={14} color={theme.textMuted} />
         </Pressable>
       </View>
 

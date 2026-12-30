@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
@@ -26,7 +26,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onAddGoal, onEditGoal 
       <View style={styles.header}>
         <Text style={[styles.title, { color: theme.textPrimary }]}>Goals</Text>
         <Pressable onPress={onAddGoal} style={styles.addBtn}>
-          <Ionicons name="add" size={24} color={theme.textPrimary} />
+          <AppIcon name="add" size={24} color={theme.textPrimary} />
         </Pressable>
       </View>
 
@@ -61,8 +61,8 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onAddGoal, onEditGoal 
               onPress={() => onEditGoal(g)}
               style={[styles.goalCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
               <View style={[styles.iconBox, { backgroundColor: isDark ? acc.darkBg : acc.lightBg }]}>
-                <Ionicons
-                  name={g.icon as keyof typeof Ionicons.glyphMap}
+                <AppIcon
+                  name={g.icon as string}
                   size={22}
                   color={isDark ? acc.darkText : acc.lightText}
                 />
@@ -76,7 +76,7 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onAddGoal, onEditGoal 
                   <View style={[styles.fill, { width: `${pct}%`, backgroundColor: acc.solid }]} />
                 </View>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={theme.textMuted} />
+              <AppIcon name="chevron-forward" size={18} color={theme.textMuted} />
             </Pressable>
           );
         })}

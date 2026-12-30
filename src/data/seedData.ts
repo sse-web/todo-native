@@ -127,3 +127,5 @@ export const CATEGORY_BREAKDOWN = [
   { name: 'Learning', pct: 10, color: '#FBBF24' },
   { name: 'Others', pct: 10, color: '#F472B6' },
 ];
+
+export const DEFAULT_CATEGORIES = ['Work', 'Personal', 'Health', 'Learning', 'Others'];

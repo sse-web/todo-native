@@ -1,7 +1,7 @@
 import React from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Ionicons } from '@expo/vector-icons';
+import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 
@@ -69,7 +69,7 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
             },
           ]}>
           <Text style={styles.primaryBtnText}>Get Started</Text>
-          <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+          <AppIcon name="arrow-forward" size={18} color="#FFFFFF" />
         </Pressable>
 
         <View style={styles.loginRow}>

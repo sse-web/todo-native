@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
+  DEFAULT_CATEGORIES,
   INITIAL_EVENTS,
   INITIAL_GOALS,
   INITIAL_NOTES,
@@ -26,6 +27,7 @@ interface AppDataContextValue {
   goals: GoalItem[];
   notes: NoteItem[];
   notifications: NotificationItem[];
+  categories: string[];
   settings: AppSettings;
   toastMessage: string | null;
   showToast: (msg: string) => void;
@@ -46,6 +48,9 @@ interface AppDataContextValue {
   // Notes CRUD
   saveNote: (note: Partial<NoteItem> & { title: string; body: string }) => NoteItem;
   deleteNote: (id: string) => void;
+  // Categories CRUD
+  addCategory: (name: string) => boolean;
+  deleteCategory: (name: string) => void;
   // Notifications & Settings
   markAllNotificationsRead: () => void;
   updateSettings: (updates: Partial<AppSettings>) => void;
@@ -59,6 +64,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [goals, setGoals] = useState<GoalItem[]>(INITIAL_GOALS);
   const [notes, setNotes] = useState<NoteItem[]>(INITIAL_NOTES);
   const [notifications, setNotifications] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [categories, setCategories] = useState<string[]>(DEFAULT_CATEGORIES);
   const [settings, setSettings] = useState<AppSettings>(INITIAL_SETTINGS);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -69,6 +75,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       events?: CalendarEvent[];
       goals?: GoalItem[];
       notes?: NoteItem[];
+      categories?: string[];
       settings?: AppSettings;
     }>(STORAGE_KEY)
       .then(data => {
@@ -76,6 +83,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (data?.events) setEvents(data.events);
         if (data?.goals) setGoals(data.goals);
         if (data?.notes) setNotes(data.notes);
+        if (data?.categories && data.categories.length > 0) setCategories(data.categories);
         if (data?.settings) setSettings(data.settings);
       })
       .finally(() => setHydrated(true));
@@ -83,8 +91,8 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   useEffect(() => {
     if (!hydrated) return;
-    void saveJSON(STORAGE_KEY, { tasks, events, goals, notes, settings });
-  }, [tasks, events, goals, notes, settings, hydrated]);
+    void saveJSON(STORAGE_KEY, { tasks, events, goals, notes, categories, settings });
+  }, [tasks, events, goals, notes, categories, settings, hydrated]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -205,6 +213,29 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     showToast('Note deleted');
   };
 
+  // Categories CRUD
+  addCategory: (name: string) => boolean;
+  deleteCategory: (name: string) => void;
+  // Categories
+  const addCategory = (name: string): boolean => {
+    const clean = name.trim();
+    if (!clean) return false;
+    const exists = categories.some(c => c.toLowerCase() === clean.toLowerCase());
+    if (exists) {
+      showToast(`"${clean}" already exists`);
+      return false;
+    }
+    setCategories(prev => [...prev, clean]);
+    showToast(`Category "${clean}" added`);
+    return true;
+  };
+
+  const deleteCategory = (name: string) => {
+    if (DEFAULT_CATEGORIES.includes(name)) return;
+    setCategories(prev => prev.filter(c => c !== name));
+    showToast(`Category "${name}" removed`);
+  };
+
   // Notifications & Settings
   const markAllNotificationsRead = () => {
     setNotifications(prev => prev.map(n => ({ ...n, unread: false })));
@@ -224,6 +255,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         goals,
         notes,
         notifications,
+        categories,
         settings,
         toastMessage,
         showToast,
@@ -240,6 +272,8 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deleteGoal,
         saveNote,
         deleteNote,
+        addCategory,
+        deleteCategory,
         markAllNotificationsRead,
         updateSettings,
       }}>

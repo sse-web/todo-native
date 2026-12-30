@@ -10,7 +10,7 @@ export type ScreenName =
 
 export type TaskPriority = 'High' | 'Medium' | 'Low';
 export type TaskBucket = 'today' | 'upcoming' | 'completed';
-export type TaskCategory = 'Work' | 'Personal' | 'Health' | 'Learning' | 'Others';
+export type TaskCategory = string;
 export type AccentColor = 'indigo' | 'emerald' | 'amber' | 'sky' | 'rose';
 export type NoteColorId = 'white' | 'sky' | 'mint' | 'amber' | 'pink' | 'lavender';
 

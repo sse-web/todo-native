@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BottomSheetModal } from './BottomSheetModal';
+import { DateTimePickerModal } from './DateTimePickerModal';
+import { AppIcon } from './AppIcon';
 import { useTheme } from '../context/ThemeContext';
 import { ACCENT_MAP } from '../theme/colors';
 import { CALENDAR_DAYS } from '../data/seedData';
@@ -33,6 +35,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [meta, setMeta] = useState('45 mins • Zoom');
   const [day, setDay] = useState(defaultDay);
   const [color, setColor] = useState<AccentColor>('indigo');
+  const [timePickerOpen, setTimePickerOpen] = useState(false);
 
   useEffect(() => {
     if (editingEvent) {
@@ -62,6 +65,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   };
 
   return (
+    <>
     <BottomSheetModal
       visible={visible}
       title={editingEvent ? 'Edit Event' : `Add Event (Apr ${day})`}
@@ -103,15 +107,15 @@ export const EventModal: React.FC<EventModalProps> = ({
         <View style={styles.twoCol}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.label, { color: theme.textSecondary }]}>Time</Text>
-            <TextInput
-              value={time}
-              onChangeText={setTime}
-              placeholderTextColor={theme.textMuted}
+            <Pressable
+              onPress={() => setTimePickerOpen(true)}
               style={[
                 styles.input,
-                { backgroundColor: theme.inputBg, borderColor: theme.border, color: theme.textPrimary },
-              ]}
-            />
+                { backgroundColor: theme.inputBg, borderColor: theme.border, flexDirection: 'row', alignItems: 'center', gap: 6 },
+              ]}>
+              <AppIcon name="time-outline" size={16} color={theme.brand} />
+              <Text style={{ color: theme.textPrimary, fontSize: 13.5, fontWeight: '600' }}>{time}</Text>
+            </Pressable>
           </View>
           <View style={{ flex: 1.2 }}>
             <Text style={[styles.label, { color: theme.textSecondary }]}>Duration &amp; Place</Text>
@@ -164,6 +168,8 @@ export const EventModal: React.FC<EventModalProps> = ({
         </View>
       </View>
     </BottomSheetModal>
+    <DateTimePickerModal visible={timePickerOpen} mode="time" title="Select Event Time" initialTime={time} onClose={() => setTimePickerOpen(false)} onConfirm={({ timeLabel }) => setTime(timeLabel)} />
+    </>
   );
 };
 
