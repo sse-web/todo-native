@@ -28,10 +28,10 @@ jobs:
     env:
       JAVA_VERSION: "17"
       NODE_VERSION: "20"
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
     steps:
       - name: Checkout repository
@@ -41,7 +41,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -53,7 +52,12 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Install dependencies
-        run: npm ci || npm install
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install --no-audit --no-fund
+          fi
 
       - name: TypeScript check
         run: npm run typecheck
@@ -64,21 +68,21 @@ jobs:
       - name: Configure release signing from keystore secrets
         if: ${{ (github.event.inputs.build_type || 'release') == 'release' }}
         run: |
-          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
-            echo "Missing one or more ANDROID_KEYSTORE_* secrets."
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Missing one or more KEYSTORE_* / KEY_* secrets."
             exit 1
           fi
 
-          echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r' | base64 -d > android/app/release.keystore
+          echo "$KEYSTORE_BASE64" | tr -d '\n\r' | base64 -d > android/app/release.keystore
 
           python3 - << 'PY'
           import os
           gp = "android/gradle.properties"
           with open(gp, "a") as f:
               f.write("\nSSE_UPLOAD_STORE_FILE=release.keystore\n")
-              f.write(f"SSE_UPLOAD_KEY_ALIAS={os.environ['ANDROID_KEY_ALIAS']}\n")
-              f.write(f"SSE_UPLOAD_STORE_PASSWORD={os.environ['ANDROID_KEYSTORE_PASSWORD']}\n")
-              f.write(f"SSE_UPLOAD_KEY_PASSWORD={os.environ['ANDROID_KEY_PASSWORD']}\n")
+              f.write(f"SSE_UPLOAD_KEY_ALIAS={os.environ['KEY_ALIAS']}\n")
+              f.write(f"SSE_UPLOAD_STORE_PASSWORD={os.environ['KEYSTORE_PASSWORD']}\n")
+              f.write(f"SSE_UPLOAD_KEY_PASSWORD={os.environ['KEY_PASSWORD']}\n")
 
           bg = "android/app/build.gradle"
           gradle = open(bg).read()
