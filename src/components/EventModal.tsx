@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BottomSheetModal } from './BottomSheetModal';
-import { DateTimePickerModal } from './DateTimePickerModal';
+import { formatTime12h, NativeDateTimePicker, parseTimeToDate } from './NativeDateTimePicker';
 import { AppIcon } from './AppIcon';
 import { useTheme } from '../context/ThemeContext';
 import { ACCENT_MAP } from '../theme/colors';
@@ -168,7 +168,7 @@ export const EventModal: React.FC<EventModalProps> = ({
         </View>
       </View>
     </BottomSheetModal>
-    <DateTimePickerModal visible={timePickerOpen} mode="time" title="Select Event Time" initialTime={time} onClose={() => setTimePickerOpen(false)} onConfirm={({ timeLabel }) => setTime(timeLabel)} />
+    <NativeDateTimePicker visible={timePickerOpen} mode="time" title="Select Event Time" value={parseTimeToDate(time)} onClose={() => setTimePickerOpen(false)} onConfirm={d => setTime(formatTime12h(d))} />
     </>
   );
 };

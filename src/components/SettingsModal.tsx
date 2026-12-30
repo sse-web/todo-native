@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { BottomSheetModal } from './BottomSheetModal';
-import { DateTimePickerModal } from './DateTimePickerModal';
+import { formatTime12h, NativeDateTimePicker, parseTimeToDate } from './NativeDateTimePicker';
 import { AppIcon } from './AppIcon';
 import { useTheme } from '../context/ThemeContext';
 import type { AppSettings } from '../types';
@@ -80,7 +80,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </Pressable>
       </View>
     </BottomSheetModal>
-    <DateTimePickerModal visible={timePickerOpen} mode="time" title="Daily Reminder Time" initialTime={reminder} onClose={() => setTimePickerOpen(false)} onConfirm={({ timeLabel }) => setReminder(timeLabel)} />
+    <NativeDateTimePicker visible={timePickerOpen} mode="time" title="Daily Reminder Time" value={parseTimeToDate(reminder)} onClose={() => setTimePickerOpen(false)} onConfirm={d => setReminder(formatTime12h(d))} />
     </>
   );
 };

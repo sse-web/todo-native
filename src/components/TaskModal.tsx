@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { BottomSheetModal } from './BottomSheetModal';
-import { DateTimePickerModal } from './DateTimePickerModal';
+import {
+  formatDateShort,
+  formatTime12h,
+  NativeDateTimePicker,
+  parseTimeToDate,
+} from './NativeDateTimePicker';
 import { AppIcon } from './AppIcon';
 import { useTheme } from '../context/ThemeContext';
 import { DEFAULT_CATEGORIES } from '../data/seedData';
@@ -38,27 +43,36 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 }) => {
   const { theme } = useTheme();
   const [title, setTitle] = useState('');
-  const [time, setTime] = useState('03:00 PM');
+  const [dateObj, setDateObj] = useState<Date>(new Date());
+  const [timeObj, setTimeObj] = useState<Date>(parseTimeToDate('03:00 PM'));
   const [priority, setPriority] = useState<TaskPriority>('Medium');
   const [bucket, setBucket] = useState<TaskBucket>('today');
   const [category, setCategory] = useState<TaskCategory>('Work');
   const [completed, setCompleted] = useState(false);
 
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [addingCat, setAddingCat] = useState(false);
   const [newCatName, setNewCatName] = useState('');
 
   useEffect(() => {
     if (editingTask) {
       setTitle(editingTask.title);
-      setTime(editingTask.time);
+      const base = new Date();
+      if (editingTask.time.toLowerCase().includes('tomorrow') || editingTask.bucket === 'upcoming') {
+        base.setDate(base.getDate() + 1);
+      }
+      setDateObj(base);
+      setTimeObj(parseTimeToDate(editingTask.time, base));
       setPriority(editingTask.priority);
       setBucket(editingTask.bucket === 'completed' ? 'today' : editingTask.bucket);
       setCategory(editingTask.category);
       setCompleted(editingTask.completed);
     } else {
+      const now = new Date();
       setTitle('');
-      setTime('03:00 PM');
+      setDateObj(now);
+      setTimeObj(parseTimeToDate('03:00 PM', now));
       setPriority('Medium');
       setBucket('today');
       setCategory(categories[0] ?? 'Work');
@@ -68,13 +82,17 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     setNewCatName('');
   }, [editingTask, visible]);
 
+  const dateLabel = formatDateShort(dateObj);
+  const timeLabel = formatTime12h(timeObj);
+
   const handleSubmit = () => {
     const trimmed = title.trim();
     if (!trimmed) return;
+    const displayTime = dateLabel === 'Today' ? timeLabel : `${dateLabel}, ${timeLabel}`;
     if (editingTask) {
-      onUpdate(editingTask.id, { title: trimmed, time: time.trim() || 'Today', priority, bucket, category, completed });
+      onUpdate(editingTask.id, { title: trimmed, time: displayTime, priority, bucket, category, completed });
     } else {
-      onCreate({ title: trimmed, time: time.trim() || 'Today', priority, bucket, category });
+      onCreate({ title: trimmed, time: displayTime, priority, bucket, category });
     }
     onClose();
   };
@@ -108,22 +126,33 @@ export const TaskModal: React.FC<TaskModalProps> = ({
             ]}
           />
 
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Date &amp; Time</Text>
-          <Pressable
-            onPress={() => setPickerOpen(true)}
-            style={[
-              styles.pickerField,
-              { backgroundColor: theme.inputBg, borderColor: theme.border },
-            ]}>
-            <View style={styles.pickerLeft}>
-              <AppIcon name="calendar-outline" size={18} color={theme.brand} />
-              <Text style={[styles.pickerValue, { color: theme.textPrimary }]}>{time}</Text>
+          {/* Separate Date & Time fields — each opens its own native picker */}
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Date</Text>
+              <Pressable
+                onPress={() => setDatePickerOpen(true)}
+                style={[
+                  styles.pickerField,
+                  { backgroundColor: theme.inputBg, borderColor: theme.border },
+                ]}>
+                <AppIcon name="calendar-outline" size={16} color={theme.brand} />
+                <Text style={[styles.pickerValue, { color: theme.textPrimary }]}>{dateLabel}</Text>
+              </Pressable>
             </View>
-            <View style={styles.pickerRight}>
-              <AppIcon name="time-outline" size={16} color={theme.textMuted} />
-              <Text style={[styles.pickerHint, { color: theme.brand }]}>Pick</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Time</Text>
+              <Pressable
+                onPress={() => setTimePickerOpen(true)}
+                style={[
+                  styles.pickerField,
+                  { backgroundColor: theme.inputBg, borderColor: theme.border },
+                ]}>
+                <AppIcon name="time-outline" size={16} color={theme.brand} />
+                <Text style={[styles.pickerValue, { color: theme.textPrimary }]}>{timeLabel}</Text>
+              </Pressable>
             </View>
-          </Pressable>
+          </View>
 
           <Text style={[styles.label, { color: theme.textSecondary }]}>Priority</Text>
           <View style={styles.row}>
@@ -269,16 +298,25 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         </View>
       </BottomSheetModal>
 
-      <DateTimePickerModal
-        visible={pickerOpen}
-        mode="datetime"
-        title="Pick Due Date & Time"
-        initialTime={time}
-        onClose={() => setPickerOpen(false)}
-        onConfirm={({ combinedLabel, dateLabel }) => {
-          setTime(combinedLabel);
-          setBucket(dateLabel === 'Today' ? 'today' : 'upcoming');
+      <NativeDateTimePicker
+        visible={datePickerOpen}
+        mode="date"
+        title="Select Due Date"
+        value={dateObj}
+        onClose={() => setDatePickerOpen(false)}
+        onConfirm={d => {
+          setDateObj(d);
+          setBucket(formatDateShort(d) === 'Today' ? 'today' : 'upcoming');
         }}
+      />
+
+      <NativeDateTimePicker
+        visible={timePickerOpen}
+        mode="time"
+        title="Select Due Time"
+        value={timeObj}
+        onClose={() => setTimePickerOpen(false)}
+        onConfirm={d => setTimeObj(d)}
       />
     </>
   );
@@ -286,7 +324,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({
 
 const styles = StyleSheet.create({
   form: { gap: 10 },
-  label: { fontSize: 12, fontWeight: '600', marginTop: 2 },
+  label: { fontSize: 12, fontWeight: '600', marginTop: 2, marginBottom: 4 },
   input: {
     borderWidth: 1,
     borderRadius: 14,
@@ -297,17 +335,14 @@ const styles = StyleSheet.create({
   pickerField: {
     borderWidth: 1,
     borderRadius: 14,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 8,
   },
-  pickerLeft: { flexDirection: 'row', alignItems: 'center', gap: 9 },
-  pickerRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pickerValue: { fontSize: 14, fontWeight: '600' },
-  pickerHint: { fontSize: 12, fontWeight: '700' },
-  row: { flexDirection: 'row', gap: 8 },
+  pickerValue: { fontSize: 13.5, fontWeight: '600' },
+  row: { flexDirection: 'row', gap: 10 },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   catHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 2 },
   addCatLink: { fontSize: 12, fontWeight: '700' },

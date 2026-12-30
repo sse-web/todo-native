@@ -8,8 +8,26 @@ import {
   INITIAL_SETTINGS,
   INITIAL_TASKS,
 } from '../data/seedData';
+import {
+  createEventOnServer,
+  createGoalOnServer,
+  createTaskOnServer,
+  deleteEventOnServer,
+  deleteGoalOnServer,
+  deleteNoteOnServer,
+  deleteTaskOnServer,
+  isBackendConfigured,
+  syncFromServer,
+  updateCategoriesOnServer,
+  updateEventOnServer,
+  updateGoalOnServer,
+  updateSettingsOnServer,
+  updateTaskOnServer,
+  upsertNoteOnServer,
+} from '../services/api';
 import { loadJSON, saveJSON } from '../services/storage';
 import { formatShortDate } from '../utils/helpers';
+import { useAuth } from './AuthContext';
 import type {
   AppSettings,
   CalendarEvent,
@@ -59,6 +77,7 @@ interface AppDataContextValue {
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
 export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { accessToken } = useAuth();
   const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
   const [events, setEvents] = useState<CalendarEvent[]>(INITIAL_EVENTS);
   const [goals, setGoals] = useState<GoalItem[]>(INITIAL_GOALS);
@@ -69,6 +88,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
+  // Hydrate from local AsyncStorage first (offline-first)
   useEffect(() => {
     loadJSON<{
       tasks?: TaskItem[];
@@ -89,6 +109,24 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       .finally(() => setHydrated(true));
   }, []);
 
+  // Optional background sync from backend when signed in & apiBaseUrl is set
+  useEffect(() => {
+    if (!hydrated || !accessToken || !isBackendConfigured()) return;
+    let cancelled = false;
+    syncFromServer(accessToken).then(remote => {
+      if (cancelled || !remote) return;
+      if (remote.tasks && remote.tasks.length > 0) setTasks(remote.tasks);
+      if (remote.events && remote.events.length > 0) setEvents(remote.events);
+      if (remote.goals && remote.goals.length > 0) setGoals(remote.goals);
+      if (remote.notes && remote.notes.length > 0) setNotes(remote.notes);
+      if (remote.categories && remote.categories.length > 0) setCategories(remote.categories);
+      if (remote.settings) setSettings(prev => ({ ...prev, ...remote.settings }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, accessToken]);
+
   useEffect(() => {
     if (!hydrated) return;
     void saveJSON(STORAGE_KEY, { tasks, events, goals, notes, categories, settings });
@@ -103,15 +141,21 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Tasks
   const addTask = (task: Omit<TaskItem, 'id' | 'completed'>) => {
-    setTasks(prev => [
-      { ...task, id: `t_${Date.now()}`, completed: false, homeFeatured: true, isUserAdded: true },
-      ...prev,
-    ]);
+    const created: TaskItem = {
+      ...task,
+      id: `t_${Date.now()}`,
+      completed: false,
+      homeFeatured: true,
+      isUserAdded: true,
+    };
+    setTasks(prev => [created, ...prev]);
+    void createTaskOnServer(accessToken, created);
     showToast('Task added');
   };
 
   const updateTask = (id: string, updates: Partial<TaskItem>) => {
     setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...updates } : t)));
+    void updateTaskOnServer(accessToken, id, updates);
     showToast('Task updated');
   };
 
@@ -120,6 +164,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       prev.map(t => {
         if (t.id !== id) return t;
         const completed = !t.completed;
+        void updateTaskOnServer(accessToken, id, { completed });
         showToast(completed ? 'Task completed!' : 'Task marked active');
         return { ...t, completed };
       }),
@@ -128,28 +173,35 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const deleteTask = (id: string) => {
     setTasks(prev => prev.filter(t => t.id !== id));
+    void deleteTaskOnServer(accessToken, id);
     showToast('Task deleted');
   };
 
   // Events
   const addEvent = (event: Omit<CalendarEvent, 'id'>) => {
-    setEvents(prev => [...prev, { ...event, id: `e_${Date.now()}` }]);
+    const created: CalendarEvent = { ...event, id: `e_${Date.now()}` };
+    setEvents(prev => [...prev, created]);
+    void createEventOnServer(accessToken, created);
     showToast('Event scheduled');
   };
 
   const updateEvent = (id: string, updates: Partial<CalendarEvent>) => {
     setEvents(prev => prev.map(e => (e.id === id ? { ...e, ...updates } : e)));
+    void updateEventOnServer(accessToken, id, updates);
     showToast('Event updated');
   };
 
   const deleteEvent = (id: string) => {
     setEvents(prev => prev.filter(e => e.id !== id));
+    void deleteEventOnServer(accessToken, id);
     showToast('Event deleted');
   };
 
   // Goals
   const addGoal = (goal: Omit<GoalItem, 'id' | 'done'>) => {
-    setGoals(prev => [...prev, { ...goal, id: `g_${Date.now()}`, done: 0 }]);
+    const created: GoalItem = { ...goal, id: `g_${Date.now()}`, done: 0 };
+    setGoals(prev => [...prev, created]);
+    void createGoalOnServer(accessToken, created);
     showToast('Goal created');
   };
 
@@ -159,7 +211,9 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (g.id !== id) return g;
         const total = Math.max(1, updates.total ?? g.total);
         const done = Math.min(total, updates.done ?? g.done);
-        return { ...g, ...updates, total, done };
+        const next = { ...g, ...updates, total, done };
+        void updateGoalOnServer(accessToken, id, { ...updates, total, done });
+        return next;
       }),
     );
     showToast('Goal updated');
@@ -170,6 +224,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       prev.map(g => {
         if (g.id !== id) return g;
         const done = Math.max(0, Math.min(g.total, g.done + delta));
+        void updateGoalOnServer(accessToken, id, { done });
         return { ...g, done };
       }),
     );
@@ -177,6 +232,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const deleteGoal = (id: string) => {
     setGoals(prev => prev.filter(g => g.id !== id));
+    void deleteGoalOnServer(accessToken, id);
     showToast('Goal deleted');
   };
 
@@ -188,6 +244,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         prev.map(n => {
           if (n.id !== payload.id) return n;
           updated = { ...n, ...payload, date: formatShortDate() };
+          void upsertNoteOnServer(accessToken, updated);
           return updated;
         }),
       );
@@ -204,12 +261,14 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       colorKey: payload.colorKey ?? 'indigo',
     };
     setNotes(prev => [created, ...prev]);
+    void upsertNoteOnServer(accessToken, created);
     showToast('Note saved');
     return created;
   };
 
   const deleteNote = (id: string) => {
     setNotes(prev => prev.filter(n => n.id !== id));
+    void deleteNoteOnServer(accessToken, id);
     showToast('Note deleted');
   };
 
@@ -222,14 +281,18 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       showToast(`"${clean}" already exists`);
       return false;
     }
-    setCategories(prev => [...prev, clean]);
+    const next = [...categories, clean];
+    setCategories(next);
+    void updateCategoriesOnServer(accessToken, next);
     showToast(`Category "${clean}" added`);
     return true;
   };
 
   const deleteCategory = (name: string) => {
     if (DEFAULT_CATEGORIES.includes(name)) return;
-    setCategories(prev => prev.filter(c => c !== name));
+    const next = categories.filter(c => c !== name);
+    setCategories(next);
+    void updateCategoriesOnServer(accessToken, next);
     showToast(`Category "${name}" removed`);
   };
 
@@ -241,6 +304,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const updateSettings = (updates: Partial<AppSettings>) => {
     setSettings(prev => ({ ...prev, ...updates }));
+    void updateSettingsOnServer(accessToken, updates);
     showToast('Settings updated');
   };
 

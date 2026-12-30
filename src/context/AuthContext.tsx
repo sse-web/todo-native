@@ -5,6 +5,7 @@ import {
   saveSession,
   signInWithSSEAccounts,
 } from '../services/sseAuth';
+import { updateProfileOnServer } from '../services/api';
 import type { SSEUser } from '../types';
 
 interface AuthContextValue {
@@ -65,6 +66,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
       if (accessToken) {
         void saveSession({ accessToken, user: next });
+        void updateProfileOnServer(accessToken, {
+          fullName: next.fullName,
+          email: next.email,
+          streak: next.streak,
+        });
       }
       return next;
     });
