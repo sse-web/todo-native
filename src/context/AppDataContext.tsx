@@ -213,9 +213,6 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     showToast('Note deleted');
   };
 
-  // Categories CRUD
-  addCategory: (name: string) => boolean;
-  deleteCategory: (name: string) => void;
   // Categories
   const addCategory = (name: string): boolean => {
     const clean = name.trim();
