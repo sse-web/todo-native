@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "SSE To-Do",
+    "slug": "sse-todo",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "sse.world.todo",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": false,
+    "splash": {
+      "backgroundColor": "#EEF2FF",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "sse.world.todo"
+    },
+    "android": {
+      "package": "sse.world.todo",
+      "adaptiveIcon": {
+        "backgroundColor": "#5B5CE6"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "sse.world.todo",
+              "host": "oauth2redirect"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-web-browser"
+    ],
+    "extra": {
+      "sseAuth": {
+        "issuer": "https://accounts.sse.world",
+        "clientId": "sse-todo-mobile",
+        "redirectUri": "sse.world.todo:/oauth2redirect",
+        "scopes": ["openid", "profile", "email"]
+      }
+    }
+  }
+}
