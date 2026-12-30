@@ -2,22 +2,16 @@ import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import Constants from 'expo-constants';
-import { DEMO_SSE_USER } from '../data/seedData';
 import type { SSEUser } from '../types';
 
 WebBrowser.maybeCompleteAuthSession();
 
-/**
- * Toggle to `false` once your SSE Accounts (`sse-account-web`) OAuth client
- * is deployed and configured with redirect URI: `sse.world.todo:/oauth2redirect`.
- */
-export const USE_MOCK_SSE_AUTH = true;
+const SESSION_KEY = 'sse_todo_auth_session_v2';
 
-const SESSION_KEY = 'sse_todo_auth_session_v1';
-
-interface StoredSession {
+export interface StoredSession {
   accessToken: string;
   refreshToken?: string;
+  expiresAt?: number;
   user: SSEUser;
 }
 
@@ -31,7 +25,7 @@ const extraAuth = (Constants.expoConfig?.extra as {
 })?.sseAuth;
 
 export const SSE_AUTH_CONFIG = {
-  issuer: extraAuth?.issuer ?? 'https://accounts.sse.world',
+  issuer: (extraAuth?.issuer ?? 'https://accounts.sse.world').replace(/\/+$/, ''),
   clientId: extraAuth?.clientId ?? 'sse-todo-mobile',
   redirectUri: extraAuth?.redirectUri ?? 'sse.world.todo:/oauth2redirect',
   scopes: extraAuth?.scopes ?? ['openid', 'profile', 'email'],
@@ -69,23 +63,89 @@ export async function clearSession(): Promise<void> {
 }
 
 /**
- * Performs SSE Accounts OAuth 2.0 PKCE login (`sse.world.todo:/oauth2redirect`).
- * In mock mode (before backend wiring), returns a local demo SSE Accounts user.
+ * Fetches authoritative profile details (name, email, avatar) directly from SSE Accounts.
  */
-export async function signInWithSSEAccounts(customEmail?: string): Promise<StoredSession> {
-  if (USE_MOCK_SSE_AUTH) {
-    const email = customEmail?.trim() || DEMO_SSE_USER.email;
-    const session: StoredSession = {
-      accessToken: 'mock_sse_access_token',
-      user: {
-        ...DEMO_SSE_USER,
-        email,
-      },
-    };
-    await saveSession(session);
-    return session;
+export async function fetchSSEProfile(
+  accessToken: string,
+  previousStreak = 0,
+): Promise<SSEUser> {
+  const res = await fetch(`${SSE_AUTH_CONFIG.issuer}/oauth2/userinfo`, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      Accept: 'application/json',
+    },
+  });
+
+  if (!res.ok) {
+    throw new Error('Could not load your SSE Accounts profile.');
   }
 
+  const profile = (await res.json()) as {
+    sub?: string;
+    id?: string;
+    name?: string;
+    given_name?: string;
+    preferred_username?: string;
+    email?: string;
+    picture?: string;
+    image?: string;
+    avatar_url?: string;
+  };
+
+  const id = String(profile.sub || profile.id || '');
+  if (!id) {
+    throw new Error('SSE Accounts returned an invalid user profile.');
+  }
+
+  const fullName = String(
+    profile.name || profile.preferred_username || profile.email || 'SSE User',
+  ).trim();
+  const firstName = String(profile.given_name || fullName.split(/\s+/)[0] || fullName).trim();
+  const avatarUrl = profile.picture || profile.image || profile.avatar_url || undefined;
+
+  return {
+    id,
+    firstName,
+    fullName,
+    email: String(profile.email || '').trim(),
+    avatarUrl,
+    streak: previousStreak,
+    provider: 'sse-accounts',
+  };
+}
+
+/**
+ * Refreshes an expired SSE Accounts access token using the stored refresh token.
+ */
+export async function refreshSSESession(current: StoredSession): Promise<StoredSession | null> {
+  if (!current.refreshToken) return null;
+  try {
+    const tokenResult = await AuthSession.refreshAsync(
+      {
+        clientId: SSE_AUTH_CONFIG.clientId,
+        refreshToken: current.refreshToken,
+      },
+      discovery,
+    );
+    const user = await fetchSSEProfile(tokenResult.accessToken, current.user.streak);
+    const next: StoredSession = {
+      accessToken: tokenResult.accessToken,
+      refreshToken: tokenResult.refreshToken ?? current.refreshToken,
+      expiresAt: tokenResult.expiresIn ? Date.now() + tokenResult.expiresIn * 1000 : undefined,
+      user,
+    };
+    await saveSession(next);
+    return next;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Launches SSE Accounts OAuth 2.0 PKCE login (`sse.world.todo:/oauth2redirect`).
+ */
+export async function signInWithSSEAccounts(): Promise<StoredSession> {
   const request = new AuthSession.AuthRequest({
     clientId: SSE_AUTH_CONFIG.clientId,
     scopes: SSE_AUTH_CONFIG.scopes,
@@ -94,8 +154,11 @@ export async function signInWithSSEAccounts(customEmail?: string): Promise<Store
   });
 
   const result = await request.promptAsync(discovery);
+  if (result.type === 'cancel' || result.type === 'dismiss') {
+    throw new Error('SSE Accounts sign-in was cancelled.');
+  }
   if (result.type !== 'success' || !result.params.code) {
-    throw new Error('SSE Accounts login was cancelled.');
+    throw new Error(result.type === 'error' ? result.error?.message || 'SSE Accounts sign-in failed.' : 'SSE Accounts sign-in failed.');
   }
 
   const tokenResult = await AuthSession.exchangeCodeAsync(
@@ -108,30 +171,35 @@ export async function signInWithSSEAccounts(customEmail?: string): Promise<Store
     discovery,
   );
 
-  // Fetch user profile from SSE Accounts userinfo endpoint
-  const res = await fetch(`${SSE_AUTH_CONFIG.issuer}/oauth2/userinfo`, {
-    headers: { Authorization: `Bearer ${tokenResult.accessToken}` },
-  });
-  if (!res.ok) {
-    throw new Error('Failed to fetch SSE Accounts profile.');
-  }
-  const profile = (await res.json()) as { sub: string; name?: string; email?: string; picture?: string };
-  const fullName = profile.name || DEMO_SSE_USER.fullName;
+  const user = await fetchSSEProfile(tokenResult.accessToken, 0);
 
   const session: StoredSession = {
     accessToken: tokenResult.accessToken,
     refreshToken: tokenResult.refreshToken,
-    user: {
-      id: profile.sub,
-      firstName: fullName.split(/\s+/)[0] || fullName,
-      fullName,
-      email: profile.email || DEMO_SSE_USER.email,
-      avatarUrl: profile.picture,
-      streak: 0,
-      provider: 'sse-accounts',
-    },
+    expiresAt: tokenResult.expiresIn ? Date.now() + tokenResult.expiresIn * 1000 : undefined,
+    user,
   };
 
   await saveSession(session);
   return session;
+}
+
+/**
+ * Revokes the current token (best-effort) and clears local SecureStore session.
+ */
+export async function signOutFromSSEAccounts(accessToken: string | null): Promise<void> {
+  if (accessToken) {
+    try {
+      await AuthSession.revokeAsync(
+        {
+          clientId: SSE_AUTH_CONFIG.clientId,
+          token: accessToken,
+        },
+        discovery,
+      );
+    } catch {
+      // Best-effort revocation; always clear local session
+    }
+  }
+  await clearSession();
 }

@@ -59,16 +59,6 @@ export function syncFromServer(token: string | null): Promise<SyncPayload | null
   return apiRequest<SyncPayload>('/api/sync', token, { method: 'GET' });
 }
 
-export function updateProfileOnServer(
-  token: string | null,
-  updates: { fullName?: string; email?: string; streak?: number },
-): Promise<unknown> {
-  return apiRequest('/api/me', token, {
-    method: 'PATCH',
-    body: JSON.stringify(updates),
-  });
-}
-
 // Tasks
 export function createTaskOnServer(token: string | null, task: TaskItem): Promise<unknown> {
   return apiRequest('/api/tasks', token, {

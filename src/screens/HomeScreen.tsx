@@ -32,6 +32,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const unreadCount = notifications.filter(n => n.unread).length;
   const homeTasks = tasks.filter(t => t.homeFeatured || t.isUserAdded).slice(0, 4);
 
+  const avatarSource = user?.avatarUrl
+    ? { uri: user.avatarUrl }
+    : require('../../assets/avatar-default.png');
+
   const kpis: {
     label: string;
     value: number;
@@ -67,7 +71,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <View>
           <Text style={[styles.greetingSub, { color: theme.textSecondary }]}>Good Morning,</Text>
           <Text style={[styles.greetingName, { color: theme.textPrimary }]}>
-            {user?.firstName ?? 'Ayesha'} 👋
+            {user?.firstName || 'there'} 👋
           </Text>
           <Text style={[styles.greetingHint, { color: theme.textMuted }]}>
             Here's what's happening today.
@@ -81,7 +85,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             {unreadCount > 0 && <View style={styles.dot} />}
           </Pressable>
           <Pressable onPress={() => onNavigate('profile')} style={styles.avatarWrap}>
-            <Image source={require('../../assets/avatar-default.png')} style={styles.avatar} />
+            <Image source={avatarSource} style={styles.avatar} />
           </Pressable>
         </View>
       </View>

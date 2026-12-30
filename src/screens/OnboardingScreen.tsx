@@ -1,21 +1,31 @@
-import React from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 
 interface OnboardingScreenProps {
-  onGetStarted: () => void;
-  onOpenSSELogin: () => void;
+  onContinueWithSSE: () => Promise<void>;
 }
 
-export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
-  onGetStarted,
-  onOpenSSELogin,
-}) => {
+export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onContinueWithSSE }) => {
   const { isDark, theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const [signingIn, setSigningIn] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handlePress = async () => {
+    setErrorMsg(null);
+    setSigningIn(true);
+    try {
+      await onContinueWithSSE();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Sign-in failed. Please try again.');
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   return (
     <LinearGradient
@@ -60,26 +70,36 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({
           },
         ]}>
         <Pressable
-          onPress={onGetStarted}
+          onPress={handlePress}
+          disabled={signingIn}
           style={({ pressed }) => [
             styles.primaryBtn,
             {
               backgroundColor: isDark ? theme.brand : theme.navy,
-              opacity: pressed ? 0.92 : 1,
+              opacity: pressed || signingIn ? 0.88 : 1,
             },
           ]}>
-          <Text style={styles.primaryBtnText}>Get Started</Text>
-          <AppIcon name="arrow-forward" size={18} color="#FFFFFF" />
+          {signingIn ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <>
+              <AppIcon name="shield-checkmark" size={18} color="#FFFFFF" />
+              <Text style={styles.primaryBtnText}>Continue with SSE Accounts</Text>
+              <AppIcon name="arrow-forward" size={18} color="#FFFFFF" />
+            </>
+          )}
         </Pressable>
 
-        <View style={styles.loginRow}>
-          <Text style={[styles.loginPrompt, { color: theme.textSecondary }]}>
-            Already have an SSE Account?
-          </Text>
-          <Pressable onPress={onOpenSSELogin}>
-            <Text style={[styles.loginLink, { color: theme.brand }]}>Log In</Text>
-          </Pressable>
-        </View>
+        {errorMsg ? (
+          <Text style={styles.errorText}>{errorMsg}</Text>
+        ) : (
+          <View style={styles.loginRow}>
+            <AppIcon name="shield-checkmark-outline" size={14} color={theme.textMuted} />
+            <Text style={[styles.loginPrompt, { color: theme.textSecondary }]}>
+              Secured by SSE Accounts OAuth
+            </Text>
+          </View>
+        )}
       </View>
     </LinearGradient>
   );
@@ -139,9 +159,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 5,
-    marginTop: 16,
+    gap: 6,
+    marginTop: 14,
   },
-  loginPrompt: { fontSize: 12.5 },
-  loginLink: { fontSize: 12.5, fontWeight: '700' },
+  loginPrompt: { fontSize: 12 },
+  errorText: {
+    marginTop: 12,
+    textAlign: 'center',
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#EF4444',
+  },
 });

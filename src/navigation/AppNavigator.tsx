@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { BottomNav } from '../components/BottomNav';
 import { Toast } from '../components/Toast';
@@ -7,10 +7,8 @@ import { QuickAddModal } from '../components/QuickAddModal';
 import { TaskModal } from '../components/TaskModal';
 import { EventModal } from '../components/EventModal';
 import { GoalModal } from '../components/GoalModal';
-import { ProfileEditModal } from '../components/ProfileEditModal';
 import { SettingsModal } from '../components/SettingsModal';
 import { NotificationsModal } from '../components/NotificationsModal';
-import { SSESignInModal } from '../components/SSESignInModal';
 import { UpdateModal } from '../components/UpdateModal';
 import { OnboardingScreen } from '../screens/OnboardingScreen';
 import { HomeScreen } from '../screens/HomeScreen';
@@ -27,7 +25,7 @@ import type { CalendarEvent, GoalItem, ScreenName, TaskItem } from '../types';
 
 export const AppNavigator: React.FC = () => {
   const { isDark, theme } = useTheme();
-  const { user, signIn, signOut, updateProfile } = useAuth();
+  const { isLoading, isAuthenticated, signIn, signOut } = useAuth();
   const {
     categories,
     notifications,
@@ -55,7 +53,6 @@ export const AppNavigator: React.FC = () => {
   const [selectedDay, setSelectedDay] = useState<number>(23);
 
   // Modal state
-  const [sseLoginOpen, setSseLoginOpen] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
@@ -63,10 +60,19 @@ export const AppNavigator: React.FC = () => {
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
   const [goalModalOpen, setGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<GoalItem | null>(null);
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [notifModalOpen, setNotifModalOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+
+  // Auto-route based on SSE OAuth session state
+  useEffect(() => {
+    if (isLoading) return;
+    if (isAuthenticated && screen === 'onboarding') {
+      setScreen('home');
+    } else if (!isAuthenticated && screen !== 'onboarding') {
+      setScreen('onboarding');
+    }
+  }, [isLoading, isAuthenticated, screen]);
 
   const navigate = (next: ScreenName, filter?: string) => {
     if (filter) setTaskInitialFilter(filter);
@@ -98,11 +104,9 @@ export const AppNavigator: React.FC = () => {
     setGoalModalOpen(true);
   };
 
-  const handleGetStarted = async () => {
-    if (!user) {
-      await signIn();
-      showToast('Signed in with SSE Accounts');
-    }
+  const handleContinueWithSSE = async () => {
+    await signIn();
+    showToast('Signed in with SSE Accounts');
     navigate('home');
   };
 
@@ -112,20 +116,26 @@ export const AppNavigator: React.FC = () => {
     navigate('onboarding');
   };
 
-  const showBottomNav = screen !== 'onboarding' && screen !== 'notes';
+  if (isLoading) {
+    return (
+      <View style={[styles.loadingWrap, { backgroundColor: theme.bg }]}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <ActivityIndicator size="large" color={theme.brand} />
+      </View>
+    );
+  }
+
+  const showBottomNav = isAuthenticated && screen !== 'onboarding' && screen !== 'notes';
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg }]}>
       <StatusBar style={screen === 'profile' || isDark ? 'light' : 'dark'} />
 
       <View style={styles.content}>
-        {screen === 'onboarding' && (
-          <OnboardingScreen
-            onGetStarted={handleGetStarted}
-            onOpenSSELogin={() => setSseLoginOpen(true)}
-          />
+        {(!isAuthenticated || screen === 'onboarding') && (
+          <OnboardingScreen onContinueWithSSE={handleContinueWithSSE} />
         )}
-        {screen === 'home' && (
+        {isAuthenticated && screen === 'home' && (
           <HomeScreen
             onNavigate={navigate}
             onAddTask={openNewTask}
@@ -133,8 +143,10 @@ export const AppNavigator: React.FC = () => {
             onOpenNotifications={() => setNotifModalOpen(true)}
           />
         )}
-        {screen === 'analytics' && <AnalyticsScreen onBack={() => navigate('home')} />}
-        {screen === 'tasks' && (
+        {isAuthenticated && screen === 'analytics' && (
+          <AnalyticsScreen onBack={() => navigate('home')} />
+        )}
+        {isAuthenticated && screen === 'tasks' && (
           <TasksScreen
             key={taskInitialFilter}
             initialFilter={taskInitialFilter}
@@ -142,7 +154,7 @@ export const AppNavigator: React.FC = () => {
             onEditTask={openEditTask}
           />
         )}
-        {screen === 'calendar' && (
+        {isAuthenticated && screen === 'calendar' && (
           <CalendarScreen
             selectedDay={selectedDay}
             onSelectDay={setSelectedDay}
@@ -150,18 +162,21 @@ export const AppNavigator: React.FC = () => {
             onEditEvent={openEditEvent}
           />
         )}
-        {screen === 'goals' && <GoalsScreen onAddGoal={openNewGoal} onEditGoal={openEditGoal} />}
-        {screen === 'profile' && (
+        {isAuthenticated && screen === 'goals' && (
+          <GoalsScreen onAddGoal={openNewGoal} onEditGoal={openEditGoal} />
+        )}
+        {isAuthenticated && screen === 'profile' && (
           <ProfileScreen
             onNavigate={navigate}
-            onEditProfile={() => setProfileModalOpen(true)}
             onOpenSettings={() => setSettingsModalOpen(true)}
             onOpenNotifications={() => setNotifModalOpen(true)}
             onOpenUpdates={() => setUpdateModalOpen(true)}
             onLogout={handleLogout}
           />
         )}
-        {screen === 'notes' && <QuickNoteScreen onBack={() => navigate('home')} />}
+        {isAuthenticated && screen === 'notes' && (
+          <QuickNoteScreen onBack={() => navigate('home')} />
+        )}
       </View>
 
       {showBottomNav && (
@@ -175,16 +190,6 @@ export const AppNavigator: React.FC = () => {
       <Toast message={toastMessage} />
 
       {/* Modals */}
-      <SSESignInModal
-        visible={sseLoginOpen}
-        onClose={() => setSseLoginOpen(false)}
-        onSignIn={async email => {
-          await signIn(email);
-          showToast('Signed in with SSE Accounts');
-          navigate('home');
-        }}
-      />
-
       <QuickAddModal
         visible={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
@@ -251,16 +256,6 @@ export const AppNavigator: React.FC = () => {
         onDelete={deleteGoal}
       />
 
-      <ProfileEditModal
-        visible={profileModalOpen}
-        user={user}
-        onClose={() => setProfileModalOpen(false)}
-        onSave={updates => {
-          updateProfile(updates);
-          showToast('Profile updated');
-        }}
-      />
-
       <SettingsModal
         visible={settingsModalOpen}
         settings={settings}
@@ -287,4 +282,5 @@ export const AppNavigator: React.FC = () => {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   content: { flex: 1 },
+  loadingWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });

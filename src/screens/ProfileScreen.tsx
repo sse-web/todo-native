@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
@@ -10,7 +10,6 @@ import type { ScreenName } from '../types';
 
 interface ProfileScreenProps {
   onNavigate: (screen: ScreenName) => void;
-  onEditProfile: () => void;
   onOpenSettings: () => void;
   onOpenNotifications: () => void;
   onOpenUpdates: () => void;
@@ -19,19 +18,27 @@ interface ProfileScreenProps {
 
 export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   onNavigate,
-  onEditProfile,
   onOpenSettings,
   onOpenNotifications,
   onOpenUpdates,
   onLogout,
 }) => {
   const { isDark, theme, toggleTheme } = useTheme();
-  const { user } = useAuth();
+  const { user, isSyncingProfile, refreshProfile } = useAuth();
   const { tasks, goals, notifications, showToast } = useAppData();
   const insets = useSafeAreaInsets();
 
   const stats = calculateTaskStats(tasks);
   const unreadCount = notifications.filter(n => n.unread).length;
+
+  const handleSyncProfile = async () => {
+    const ok = await refreshProfile();
+    showToast(ok ? 'Synced from SSE Accounts' : 'Could not reach SSE Accounts');
+  };
+
+  const avatarSource = user?.avatarUrl
+    ? { uri: user.avatarUrl }
+    : require('../../assets/avatar-default.png');
 
   const menuRows: {
     key: string;
@@ -67,10 +74,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         ]}>
         <View style={styles.heroTop}>
           <View style={styles.avatarWrap}>
-            <Image source={require('../../assets/avatar-default.png')} style={styles.avatar} />
-            <Pressable onPress={onEditProfile} style={[styles.avatarEdit, { backgroundColor: theme.brand }]}>
-              <AppIcon name="pencil" size={13} color="#FFFFFF" />
-            </Pressable>
+            <Image source={avatarSource} style={styles.avatar} />
+            <View style={[styles.verifiedBadge, { backgroundColor: theme.brand }]}>
+              <AppIcon name="shield-checkmark" size={13} color="#FFFFFF" />
+            </View>
           </View>
           <Pressable onPress={onOpenSettings} style={styles.settingsCircle}>
             <AppIcon name="settings-outline" size={20} color="#FFFFFF" />
@@ -79,11 +86,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
 
         <View style={styles.nameRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.name}>{user?.fullName ?? 'Ayesha Khan'}</Text>
-            <Text style={styles.email}>{user?.email ?? 'ayesha.khan@gmail.com'}</Text>
+            <Text style={styles.name}>{user?.fullName || 'SSE User'}</Text>
+            {!!user?.email && <Text style={styles.email}>{user.email}</Text>}
+            <Text style={styles.managedNote}>Profile managed by SSE Accounts</Text>
           </View>
-          <Pressable onPress={onEditProfile} style={styles.editPill}>
-            <Text style={styles.editPillText}>Edit Profile</Text>
+          <Pressable
+            onPress={handleSyncProfile}
+            disabled={isSyncingProfile}
+            style={styles.syncPill}>
+            {isSyncingProfile ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.syncPillText}>Sync SSE</Text>
+            )}
           </Pressable>
         </View>
 
@@ -93,11 +108,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <Text style={styles.statLabel}>Tasks</Text>
           </View>
           <View style={[styles.statCol, styles.statDivider]}>
-            <Text style={styles.statNum}>{goals.length + 1}</Text>
+            <Text style={styles.statNum}>{goals.length}</Text>
             <Text style={styles.statLabel}>Goals</Text>
           </View>
           <View style={styles.statCol}>
-            <Text style={styles.statNum}>{user?.streak ?? 7}</Text>
+            <Text style={styles.statNum}>{user?.streak ?? 0}</Text>
             <Text style={styles.statLabel}>Days Streak</Text>
           </View>
         </View>
@@ -158,13 +173,13 @@ const styles = StyleSheet.create({
   heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 },
   avatarWrap: { position: 'relative' },
   avatar: { width: 70, height: 70, borderRadius: 35, borderWidth: 2, borderColor: 'rgba(255,255,255,0.85)' },
-  avatarEdit: {
+  verifiedBadge: {
     position: 'absolute',
     right: -2,
     bottom: -2,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     borderWidth: 2,
     borderColor: '#161F3B',
     alignItems: 'center',
@@ -181,8 +196,16 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   name: { color: '#FFFFFF', fontSize: 21, fontWeight: '800' },
   email: { color: '#CBD5E1', fontSize: 12.5, marginTop: 2 },
-  editPill: { backgroundColor: 'rgba(255,255,255,0.14)', paddingHorizontal: 13, paddingVertical: 7, borderRadius: 999 },
-  editPillText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
+  managedNote: { color: '#94A3B8', fontSize: 11, marginTop: 4 },
+  syncPill: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 999,
+    minWidth: 78,
+    alignItems: 'center',
+  },
+  syncPillText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
   statsBar: {
     marginTop: 20,
     backgroundColor: 'rgba(255,255,255,0.1)',
