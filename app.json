@@ -43,10 +43,10 @@
       "expo-secure-store"
     ],
     "extra": {
-      "apiBaseUrl": "",
+      "apiBaseUrl": "https://todo-native-backend.vercel.app/",
       "sseAuth": {
-        "issuer": "https://accounts.sse.world",
-        "clientId": "sse-todo-mobile",
+        "issuer": "https://sse-account.vercel.app/",
+        "clientId": "HeyJoliDcUtqnQRqFNZlVJydioHRpiaH",
         "redirectUri": "sse.world.todo:/oauth2redirect",
         "scopes": [
           "openid",
