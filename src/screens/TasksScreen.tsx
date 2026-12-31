@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
 import { getPriorityBadgeColors, getPriorityColor } from '../utils/helpers';
+import { isOverdue } from '../utils/tasks';
 import type { TaskItem, TaskPriority } from '../types';
 
 interface TasksScreenProps {
@@ -13,7 +14,7 @@ interface TasksScreenProps {
   onEditTask: (task: TaskItem) => void;
 }
 
-const FILTER_TABS = ['All', 'Today', 'Upcoming', 'Completed'];
+const FILTER_TABS = ['All', 'Today', 'Upcoming', 'Overdue', 'Completed'];
 const PRIORITY_ORDER: ('All' | TaskPriority)[] = ['All', 'High', 'Medium', 'Low'];
 
 export const TasksScreen: React.FC<TasksScreenProps> = ({
@@ -33,6 +34,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
     if (filter === 'Today' && (t.bucket !== 'today' || t.completed)) return false;
     if (filter === 'Upcoming' && (t.bucket !== 'upcoming' || t.completed)) return false;
     if (filter === 'Completed' && !t.completed) return false;
+    if (filter === 'Overdue' && !isOverdue(t)) return false;
     if (priorityFilter !== 'All' && t.priority !== priorityFilter) return false;
     if (search.trim()) {
       const q = search.trim().toLowerCase();
@@ -168,7 +170,7 @@ export const TasksScreen: React.FC<TasksScreenProps> = ({
                   </Text>
                   <View style={styles.metaRow}>
                     <AppIcon
-                      name={task.time === 'Tomorrow' ? 'calendar-outline' : 'time-outline'}
+                      name={task.bucket === 'upcoming' ? 'calendar-outline' : 'time-outline'}
                       size={12}
                       color={theme.textMuted}
                     />

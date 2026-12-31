@@ -10,7 +10,8 @@ import {
 import { AppIcon } from './AppIcon';
 import { useTheme } from '../context/ThemeContext';
 import { DEFAULT_CATEGORIES } from '../data/seedData';
-import type { TaskBucket, TaskCategory, TaskItem, TaskPriority } from '../types';
+import { fromISODate, toISODate } from '../utils/helpers';
+import type { TaskCategory, TaskItem, TaskPriority } from '../types';
 
 interface TaskModalProps {
   visible: boolean;
@@ -25,11 +26,6 @@ interface TaskModalProps {
 }
 
 const PRIORITIES: TaskPriority[] = ['High', 'Medium', 'Low'];
-const BUCKETS: { id: TaskBucket; label: string }[] = [
-  { id: 'today', label: 'Today' },
-  { id: 'upcoming', label: 'Upcoming' },
-];
-
 export const TaskModal: React.FC<TaskModalProps> = ({
   visible,
   editingTask,
@@ -46,7 +42,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [dateObj, setDateObj] = useState<Date>(new Date());
   const [timeObj, setTimeObj] = useState<Date>(parseTimeToDate('03:00 PM'));
   const [priority, setPriority] = useState<TaskPriority>('Medium');
-  const [bucket, setBucket] = useState<TaskBucket>('today');
   const [category, setCategory] = useState<TaskCategory>('Work');
   const [completed, setCompleted] = useState(false);
 
@@ -58,14 +53,10 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   useEffect(() => {
     if (editingTask) {
       setTitle(editingTask.title);
-      const base = new Date();
-      if (editingTask.time.toLowerCase().includes('tomorrow') || editingTask.bucket === 'upcoming') {
-        base.setDate(base.getDate() + 1);
-      }
+      const base = fromISODate(editingTask.dueDate ?? '');
       setDateObj(base);
       setTimeObj(parseTimeToDate(editingTask.time, base));
       setPriority(editingTask.priority);
-      setBucket(editingTask.bucket === 'completed' ? 'today' : editingTask.bucket);
       setCategory(editingTask.category);
       setCompleted(editingTask.completed);
     } else {
@@ -74,7 +65,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setDateObj(now);
       setTimeObj(parseTimeToDate('03:00 PM', now));
       setPriority('Medium');
-      setBucket('today');
       setCategory(categories[0] ?? 'Work');
       setCompleted(false);
     }
@@ -89,10 +79,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     const trimmed = title.trim();
     if (!trimmed) return;
     const displayTime = dateLabel === 'Today' ? timeLabel : `${dateLabel}, ${timeLabel}`;
+    const dueDate = toISODate(dateObj);
+    const bucket = dueDate > toISODate(new Date()) ? 'upcoming' : 'today';
     if (editingTask) {
-      onUpdate(editingTask.id, { title: trimmed, time: displayTime, priority, bucket, category, completed });
+      onUpdate(editingTask.id, { title: trimmed, time: displayTime, dueDate, priority, bucket, category, completed });
     } else {
-      onCreate({ title: trimmed, time: displayTime, priority, bucket, category });
+      onCreate({ title: trimmed, time: displayTime, dueDate, priority, bucket, category });
     }
     onClose();
   };
@@ -171,29 +163,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                   ]}>
                   <Text style={[styles.chipText, { color: active ? '#FFF' : theme.textSecondary }]}>
                     {p}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={[styles.label, { color: theme.textSecondary }]}>Schedule</Text>
-          <View style={styles.row}>
-            {BUCKETS.map(b => {
-              const active = bucket === b.id;
-              return (
-                <Pressable
-                  key={b.id}
-                  onPress={() => setBucket(b.id)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active ? theme.brand : theme.inputBg,
-                      borderColor: active ? theme.brand : theme.border,
-                    },
-                  ]}>
-                  <Text style={[styles.chipText, { color: active ? '#FFF' : theme.textSecondary }]}>
-                    {b.label}
                   </Text>
                 </Pressable>
               );
@@ -306,7 +275,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         onClose={() => setDatePickerOpen(false)}
         onConfirm={d => {
           setDateObj(d);
-          setBucket(formatDateShort(d) === 'Today' ? 'today' : 'upcoming');
         }}
       />
 

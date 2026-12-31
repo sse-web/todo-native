@@ -18,13 +18,14 @@ export const QuickNoteScreen: React.FC<QuickNoteScreenProps> = ({ onBack }) => {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const [body, setBody] = useState('Small steps every day lead to big results. Keep going! ✨');
+  const [body, setBody] = useState('');
   const [colorId, setColorId] = useState<NoteColorId>('white');
 
   const selectedColor = NOTE_COLORS.find(c => c.id === colorId) ?? NOTE_COLORS[0];
   const cardBg = isDark ? selectedColor.darkBg : selectedColor.lightBg;
 
   const handleSave = () => {
+    if (!title.trim() && !body.trim()) return;
     const cleanTitle = title.trim() || body.trim().slice(0, 26) || 'Untitled Note';
     const saved = saveNote({
       id: editingId ?? undefined,
@@ -112,14 +113,6 @@ export const QuickNoteScreen: React.FC<QuickNoteScreenProps> = ({ onBack }) => {
 
           {/* Formatting Quick Helpers */}
           <View style={[styles.toolbar, { backgroundColor: theme.surfaceMuted }]}>
-            {['B', 'I', 'U', 'S'].map(label => (
-              <Pressable
-                key={label}
-                onPress={() => setBody(prev => `${prev}${prev.endsWith(' ') || !prev ? '' : ' '}`)}
-                style={styles.fmtBtn}>
-                <Text style={[styles.fmtText, { color: theme.textPrimary }]}>{label}</Text>
-              </Pressable>
-            ))}
             <Pressable onPress={() => setBody(prev => `${prev}\n• `)} style={styles.fmtBtn}>
               <AppIcon name="list-outline" size={18} color={theme.textPrimary} />
             </Pressable>
@@ -153,6 +146,11 @@ export const QuickNoteScreen: React.FC<QuickNoteScreenProps> = ({ onBack }) => {
         {/* Recent Notes */}
         <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Recent Notes</Text>
         <View style={{ gap: 10 }}>
+          {notes.length === 0 && (
+            <Text style={[styles.noteDate, { color: theme.textMuted }]}>
+              No notes yet. Write one above and tap ✓ to save it.
+            </Text>
+          )}
           {notes.map(n => {
             const acc = ACCENT_MAP[n.colorKey];
             const isActive = editingId === n.id;

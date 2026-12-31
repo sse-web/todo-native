@@ -52,6 +52,13 @@ export const GoalsScreen: React.FC<GoalsScreenProps> = ({ onAddGoal, onEditGoal 
       <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>My Goals</Text>
 
       <View style={{ gap: 12 }}>
+        {goals.length === 0 && (
+          <Pressable onPress={onAddGoal}>
+            <Text style={[styles.goalMeta, { color: theme.textMuted }]}>
+              No goals yet. Tap here to create your first one.
+            </Text>
+          </Pressable>
+        )}
         {goals.map(g => {
           const acc = ACCENT_MAP[g.color];
           const pct = Math.round((g.done / Math.max(g.total, 1)) * 100);

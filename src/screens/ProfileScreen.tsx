@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
 import { APP_VERSION } from '../services/updater';
-import { calculateTaskStats } from '../utils/helpers';
+import { calculateStreak, calculateTaskStats } from '../utils/helpers';
 import type { ScreenName } from '../types';
 
 interface ProfileScreenProps {
@@ -113,7 +113,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <Text style={styles.statLabel}>Goals</Text>
           </View>
           <View style={styles.statCol}>
-            <Text style={styles.statNum}>{user?.streak ?? 0}</Text>
+            <Text style={styles.statNum}>{calculateStreak(tasks)}</Text>
             <Text style={styles.statLabel}>Days Streak</Text>
           </View>
         </View>

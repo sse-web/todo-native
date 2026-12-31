@@ -27,6 +27,8 @@ module.exports = async function handler(req, res) {
             userId: user.userId,
             title: String(body.title || '').trim() || 'Untitled Task',
             time: String(body.time || '09:00 AM'),
+            dueDate: body.dueDate,
+            completedAt: body.completedAt,
             bucket: body.bucket || 'today',
             priority: body.priority || 'Medium',
             category: String(body.category || 'Work'),
@@ -43,7 +45,7 @@ module.exports = async function handler(req, res) {
     if (req.method === 'PATCH') {
       if (!idParam) return res.status(400).json({ error: 'Task id is required' });
       const body = getBody(req);
-      const allowed = ['title', 'time', 'bucket', 'priority', 'category', 'completed', 'homeFeatured'];
+      const allowed = ['title', 'time', 'dueDate', 'completedAt', 'bucket', 'priority', 'category', 'completed', 'homeFeatured'];
       const updates = {};
       for (const key of allowed) {
         if (body[key] !== undefined) updates[key] = body[key];

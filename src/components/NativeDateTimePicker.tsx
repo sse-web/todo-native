@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import DateTimePicker, {
+  DateTimePickerAndroid,
+  type DateTimePickerEvent,
+} from '@react-native-community/datetimepicker';
 import { BottomSheetModal } from './BottomSheetModal';
 import { useTheme } from '../context/ThemeContext';
 
@@ -67,26 +70,23 @@ export const NativeDateTimePicker: React.FC<NativeDateTimePickerProps> = ({
     if (visible) setDraft(value);
   }, [visible, value]);
 
-  if (!visible) return null;
+  // Android: open the system dialog imperatively, exactly once per request.
+  // Rendering <DateTimePicker> can reopen the dialog when the parent re-renders.
+  useEffect(() => {
+    if (!visible || Platform.OS !== 'android') return;
+    DateTimePickerAndroid.open({
+      value,
+      mode,
+      is24Hour: false,
+      onChange: (event: DateTimePickerEvent, selected?: Date) => {
+        onClose();
+        if (event.type === 'set' && selected) onConfirm(selected);
+      },
+    });
+    // Only 'visible' may trigger this; other props change identity on every render.
+  }, [visible]);
 
-  const handleAndroidChange = (event: DateTimePickerEvent, selected?: Date) => {
-    onClose();
-    if (event.type === 'set' && selected) {
-      onConfirm(selected);
-    }
-  };
-
-  if (Platform.OS === 'android') {
-    return (
-      <DateTimePicker
-        value={value}
-        mode={mode}
-        is24Hour={false}
-        display="default"
-        onChange={handleAndroidChange}
-      />
-    );
-  }
+  if (!visible || Platform.OS === 'android') return null;
 
   return (
     <BottomSheetModal

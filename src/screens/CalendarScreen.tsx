@@ -14,6 +14,7 @@ import {
   getWeekDates,
   toISODate,
 } from '../utils/helpers';
+import { parseTimeToDate } from '../components/NativeDateTimePicker';
 import type { CalendarEvent } from '../types';
 
 interface CalendarScreenProps {
@@ -62,7 +63,9 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
     return ev.day === d.getDate();
   };
 
-  const dayEvents = events.filter(e => matchesDate(e, selectedDate));
+  const dayEvents = events
+    .filter(e => matchesDate(e, selectedDate))
+    .sort((a, b) => parseTimeToDate(a.time).getTime() - parseTimeToDate(b.time).getTime());
 
   return (
     <ScrollView

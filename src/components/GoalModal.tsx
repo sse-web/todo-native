@@ -41,7 +41,7 @@ export const GoalModal: React.FC<GoalModalProps> = ({
       setTotal('5');
       setColor('indigo');
     }
-  }, [editingGoal, visible]);
+  }, [editingGoal?.id, visible]);
 
   const handleSubmit = () => {
     const trimmed = title.trim();

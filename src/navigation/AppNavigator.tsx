@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, BackHandler, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { BottomNav } from '../components/BottomNav';
 import { Toast } from '../components/Toast';
@@ -133,6 +133,16 @@ export const AppNavigator: React.FC = () => {
     showToast('Signed out');
     setScreen('home');
   };
+
+  // Android back button returns to Home instead of closing the app
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!isAuthenticated || screen === 'home') return false;
+      setScreen('home');
+      return true;
+    });
+    return () => sub.remove();
+  }, [screen, isAuthenticated]);
 
   // Wait for both persisted theme & auth session before painting UI (eliminates startup blink)
   if (!isThemeReady || isLoading) {

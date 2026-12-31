@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import {
   fetchSSEProfile,
   loadStoredSession,
@@ -60,6 +61,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       active = false;
     };
   }, []);
+
+  // Renew an expired access token when the app is reopened, so sync keeps working
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', async state => {
+      if (state !== 'active' || !session?.expiresAt || session.expiresAt > Date.now() + 60_000) return;
+      const refreshed = await refreshSSESession(session);
+      if (refreshed) setSession(refreshed);
+    });
+    return () => listener.remove();
+  }, [session]);
 
   const signIn = async () => {
     const nextSession = await signInWithSSEAccounts();

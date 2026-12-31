@@ -56,30 +56,9 @@ function parseTaskTriggerDate(task: TaskItem): Date | null {
   const parts = parseTime12hParts(task.time);
   if (!parts) return null;
 
-  const now = new Date();
-  const datePart = task.time.split('•')[0]?.trim() || '';
-  const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-  const dm = datePart.match(/^([A-Za-z]{3})\s+(\d{1,2})$/);
-
-  let target: Date;
-  if (dm) {
-    const mIdx = monthNames.indexOf(dm[1].toLowerCase());
-    const day = parseInt(dm[2], 10);
-    if (mIdx >= 0 && day >= 1 && day <= 31) {
-      target = new Date(now.getFullYear(), mIdx, day, parts.hours, parts.minutes, 0, 0);
-      if (target.getTime() < now.getTime() - 24 * 60 * 60 * 1000) {
-        target.setFullYear(now.getFullYear() + 1);
-      }
-    } else {
-      target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parts.hours, parts.minutes, 0, 0);
-    }
-  } else if (task.bucket === 'upcoming') {
-    target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, parts.hours, parts.minutes, 0, 0);
-  } else {
-    target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), parts.hours, parts.minutes, 0, 0);
-  }
-
-  return target.getTime() > now.getTime() + 5_000 ? target : null;
+  const base = fromISODate(task.dueDate ?? '');
+  const target = new Date(base.getFullYear(), base.getMonth(), base.getDate(), parts.hours, parts.minutes);
+  return target.getTime() > Date.now() + 5_000 ? target : null;
 }
 
 export async function cancelScheduledNotification(id?: string): Promise<void> {

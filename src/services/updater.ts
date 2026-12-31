@@ -1,9 +1,9 @@
 import Constants from 'expo-constants';
 import { Linking } from 'react-native';
 
-export const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
+export const APP_VERSION = Constants.expoConfig?.version ?? '1.0.1';
 export const APP_VERSION_CODE =
-  (Constants.expoConfig?.android?.versionCode as number | undefined) ?? 10000;
+  (Constants.expoConfig?.android?.versionCode as number | undefined) ?? 10001;
 export const APP_PACKAGE_ID = Constants.expoConfig?.android?.package ?? 'sse.world.todo';
 
 const extraUpdates = (Constants.expoConfig?.extra as {

@@ -21,7 +21,14 @@ export function calculateTaskStats(tasks: TaskItem[]) {
   const total = tasks.length;
   const completed = tasks.filter(t => t.completed).length;
   const inProgress = total - completed;
-  const overdue = 0;
+  const now = Date.now();
+  const overdue = tasks.filter(t => {
+    const m = t.time.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    if (t.completed || !t.dueDate || !m) return false;
+    const due = fromISODate(t.dueDate);
+    due.setHours((Number(m[1]) % 12) + (m[3].toUpperCase() === 'PM' ? 12 : 0), Number(m[2]), 0, 0);
+    return due.getTime() < now;
+  }).length;
 
   const todayTasks = tasks.filter(t => t.bucket === 'today');
   const todayDone = todayTasks.filter(t => t.completed).length;
@@ -126,4 +133,19 @@ export function formatWeekHeader(weekDates: Date[]): string {
 export function formatReadableISODate(iso: string): string {
   const d = fromISODate(iso);
   return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+}
+
+/** Consecutive days, ending today or yesterday, with at least one completed task. */
+export function calculateStreak(tasks: TaskItem[]): number {
+  const days = new Set(
+    tasks.filter(t => t.completed && t.completedAt).map(t => toISODate(new Date(t.completedAt!))),
+  );
+  let day = new Date();
+  if (!days.has(toISODate(day))) day = addDays(day, -1);
+  let streak = 0;
+  while (days.has(toISODate(day))) {
+    streak += 1;
+    day = addDays(day, -1);
+  }
+  return streak;
 }

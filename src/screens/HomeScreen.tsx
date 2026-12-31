@@ -37,7 +37,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
   const stats = calculateTaskStats(tasks);
   const unreadCount = notifications.filter(n => n.unread).length;
-  const homeTasks = tasks.filter(t => t.homeFeatured || t.isUserAdded).slice(0, 4);
+  const homeTasks = tasks.filter(t => t.bucket === 'today').slice(0, 4);
 
   const avatarSource = user?.avatarUrl
     ? { uri: user.avatarUrl }
@@ -51,9 +51,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     targetFilter: string;
   }[] = [
     { label: 'Total Tasks', value: stats.total, icon: 'checkmark-circle-outline', color: 'sky', targetFilter: 'All' },
-    { label: 'In Progress', value: stats.inProgress, icon: 'time-outline', color: 'indigo', targetFilter: 'Today' },
+    { label: 'In Progress', value: stats.inProgress, icon: 'time-outline', color: 'indigo', targetFilter: 'All' },
     { label: 'Completed', value: stats.completed, icon: 'ribbon-outline', color: 'emerald', targetFilter: 'Completed' },
-    { label: 'Overdue', value: stats.overdue, icon: 'alert-circle-outline', color: 'rose', targetFilter: 'All' },
+    { label: 'Overdue', value: stats.overdue, icon: 'alert-circle-outline', color: 'rose', targetFilter: 'Overdue' },
   ];
 
   const quickActions: {

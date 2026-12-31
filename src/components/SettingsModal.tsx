@@ -54,7 +54,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <View style={[styles.row, { backgroundColor: theme.inputBg }]}>
           <View>
             <Text style={[styles.title, { color: theme.textPrimary }]}>Auto Cloud Backup</Text>
-            <Text style={[styles.sub, { color: theme.textMuted }]}>Sync notes &amp; goals to SSE</Text>
+            <Text style={[styles.sub, { color: theme.textMuted }]}>Sync your data with SSE</Text>
           </View>
           <Switch value={backup} onValueChange={setBackup} trackColor={{ false: theme.border, true: theme.brand }} thumbColor="#FFF" />
         </View>

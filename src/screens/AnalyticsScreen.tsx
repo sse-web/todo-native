@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProgressRing } from '../components/ProgressRing';
 import { useAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
+import { addDays, toISODate } from '../utils/helpers';
 import type { AnalyticsRange, AnalyticsTab } from '../types';
 
 interface AnalyticsScreenProps {
@@ -23,7 +24,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBack }) => {
   const [tab, setTab] = useState<AnalyticsTab>('Overview');
   const [range, setRange] = useState<AnalyticsRange>('This Week');
 
-  const { score, subtitle, headline, series, categoryBreakdown } = useMemo(() => {
+  const { score, subtitle, headline, series, labels, categoryBreakdown } = useMemo(() => {
     const totalTasks = tasks.length;
     const completedTasks = tasks.filter(t => t.completed).length;
     const taskPct = totalTasks === 0 ? 0 : Math.round((completedTasks / totalTasks) * 100);
@@ -45,15 +46,26 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBack }) => {
         totalTasks + totalGoalUnits === 0
           ? 0
           : Math.round(((completedTasks + doneGoalUnits) / (totalTasks + totalGoalUnits)) * 100);
-      sub = range === 'This Week' ? 'weekly completion rate' : 'monthly completion rate';
+      sub = 'tasks and goal milestones completed';
     }
 
-    // Build real 7-point trend anchored to current completion score
-    const base = computedScore;
-    const trend =
-      base === 0
-        ? [0, 0, 0, 0, 0, 0, 0]
-        : DAYS.map((_, idx) => Math.max(0, Math.min(100, Math.round((base * (idx + 1)) / 7))));
+    // Tasks completed per day of this week, or per week of this month
+    const now = new Date();
+    const monday = addDays(now, -((now.getDay() + 6) % 7));
+    const labels = range === 'This Week' ? DAYS : ['1-7', '8-14', '15-21', '22-28', '29+'];
+    const keys = DAYS.map((_, i) => toISODate(addDays(monday, i)));
+    const trend = labels.map(() => 0);
+    for (const t of tasks) {
+      if (!t.completed || !t.completedAt) continue;
+      const done = new Date(t.completedAt);
+      const idx =
+        range === 'This Week'
+          ? keys.indexOf(toISODate(done))
+          : done.getMonth() === now.getMonth() && done.getFullYear() === now.getFullYear()
+            ? Math.floor((done.getDate() - 1) / 7)
+            : -1;
+      if (idx >= 0) trend[idx] += 1;
+    }
 
     // Real category breakdown from user's tasks
     const counts = new Map<string, number>();
@@ -71,6 +83,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBack }) => {
       subtitle: sub,
       headline: head,
       series: trend,
+      labels,
       categoryBreakdown: breakdown,
     };
   }, [tasks, goals, tab, range]);
@@ -82,7 +95,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBack }) => {
   const stepX = (W - padX * 2) / (series.length - 1);
   const pts = series.map((v, i) => ({
     x: padX + i * stepX,
-    y: H - padY - (v / 100) * (H - padY * 2),
+    y: H - padY - (v / Math.max(1, ...series)) * (H - padY * 2),
   }));
   const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
   const areaPath = `${linePath} L ${pts[pts.length - 1].x} ${H - padY} L ${pts[0].x} ${H - padY} Z`;
@@ -153,7 +166,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBack }) => {
       {/* Task Completion Chart */}
       <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <View style={styles.cardHeader}>
-          <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Completion Trend</Text>
+          <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>Tasks Completed</Text>
           <Text style={[styles.smallMeta, { color: theme.textMuted }]}>{range}</Text>
         </View>
         <Svg width="100%" height={H + 22} viewBox={`0 0 ${W} ${H + 22}`}>
@@ -166,10 +179,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({ onBack }) => {
           <Path d={areaPath} fill="url(#areaGrad)" />
           <Path d={linePath} fill="none" stroke={theme.brand} strokeWidth={2.5} />
           {pts.map((p, idx) => (
-            <React.Fragment key={DAYS[idx]}>
+            <React.Fragment key={labels[idx]}>
               <Circle cx={p.x} cy={p.y} r={4} fill={theme.surface} stroke={theme.brand} strokeWidth={2} />
               <SvgText x={p.x} y={H + 10} fontSize="10" fill={theme.textMuted} textAnchor="middle">
-                {DAYS[idx]}
+                {labels[idx]}
               </SvgText>
             </React.Fragment>
           ))}

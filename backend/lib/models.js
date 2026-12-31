@@ -13,7 +13,7 @@ const UserProfileSchema = new mongoose.Schema(
     categories: { type: [String], default: () => [...DEFAULT_CATEGORIES] },
     settings: {
       pushNotifications: { type: Boolean, default: true },
-      dailyReminder: { type: String, default: '08:00 AM' },
+      dailyReminder: { type: String, default: '08:30 AM' },
       startWeekMonday: { type: Boolean, default: true },
       autoBackup: { type: Boolean, default: true },
     },
@@ -27,6 +27,8 @@ const TaskSchema = new mongoose.Schema(
     userId: { type: String, required: true, index: true },
     title: { type: String, required: true, trim: true },
     time: { type: String, default: '09:00 AM' },
+    dueDate: { type: String },
+    completedAt: { type: String },
     bucket: { type: String, enum: ['today', 'upcoming', 'completed'], default: 'today' },
     priority: { type: String, enum: ['High', 'Medium', 'Low'], default: 'Medium' },
     category: { type: String, default: 'Work' },

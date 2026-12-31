@@ -1,4 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { normalizeTask } from '../utils/tasks';
 import {
   DEFAULT_CATEGORIES,
   INITIAL_EVENTS,
@@ -47,6 +51,24 @@ import type {
 
 // Bumped to v2 so legacy v1 demo seed data is cleanly cleared
 const STORAGE_KEY = 'sse_todo_app_data_v2';
+const KNOWN_IDS_KEY = 'sse_todo_synced_ids';
+const OWNER_KEY = 'sse_todo_data_owner';
+
+/**
+ * Server wins for shared items. Items only on this device are uploaded,
+ * unless they were synced before (which means they were deleted elsewhere).
+ */
+function mergeById<T extends { id: string }>(
+  local: T[],
+  remote: T[],
+  known: Set<string>,
+  upload: (item: T) => void,
+): T[] {
+  const remoteIds = new Set(remote.map(r => r.id));
+  const localOnly = local.filter(l => !remoteIds.has(l.id) && !known.has(l.id));
+  localOnly.forEach(upload);
+  return [...localOnly, ...remote.map(r => ({ ...local.find(l => l.id === r.id), ...r }))];
+}
 
 interface AppDataContextValue {
   tasks: TaskItem[];
@@ -86,7 +108,7 @@ interface AppDataContextValue {
 const AppDataContext = createContext<AppDataContextValue | null>(null);
 
 export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { accessToken } = useAuth();
+  const { accessToken: authToken, user } = useAuth();
   const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
   const [events, setEvents] = useState<CalendarEvent[]>(INITIAL_EVENTS);
   const [goals, setGoals] = useState<GoalItem[]>(INITIAL_GOALS);
@@ -96,8 +118,10 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [settings, setSettings] = useState<AppSettings>(INITIAL_SETTINGS);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  // With Auto Cloud Backup off, nothing is sent to the server
+  const accessToken = settings.autoBackup ? authToken : null;
 
-  const pushInAppNotification = (title: string, time = 'Just now') => {
+  const pushInAppNotification = (title: string, time = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) => {
     const item: NotificationItem = {
       id: `nt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       title,
@@ -119,7 +143,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       settings?: AppSettings;
     }>(STORAGE_KEY)
       .then(data => {
-        if (data?.tasks) setTasks(data.tasks);
+        if (data?.tasks) setTasks(data.tasks.map(normalizeTask));
         if (data?.events) setEvents(data.events);
         if (data?.goals) setGoals(data.goals);
         if (data?.notes) setNotes(data.notes);
@@ -140,21 +164,41 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Background sync from Vercel backend when signed in
   useEffect(() => {
-    if (!hydrated || !accessToken || !isBackendConfigured()) return;
+    if (!hydrated || !authToken || !isBackendConfigured()) return;
     let cancelled = false;
-    syncFromServer(accessToken).then(remote => {
-      if (cancelled || !remote) return;
-      if (Array.isArray(remote.tasks)) setTasks(remote.tasks);
-      if (Array.isArray(remote.events)) setEvents(remote.events);
-      if (Array.isArray(remote.goals)) setGoals(remote.goals);
-      if (Array.isArray(remote.notes)) setNotes(remote.notes);
+    (settings.autoBackup ? syncFromServer(authToken) : Promise.resolve(null)).then(async remote => {
+      // A different account must never see or upload the previous user's data
+      const owner = await AsyncStorage.getItem(OWNER_KEY);
+      if (cancelled || !user) return;
+      if (owner && owner !== user.id) {
+        await Notifications.cancelAllScheduledNotificationsAsync();
+        setTasks([]);
+        setEvents([]);
+        setGoals([]);
+        setNotes([]);
+        setNotifications([]);
+        setCategories(DEFAULT_CATEGORIES);
+        setSettings(INITIAL_SETTINGS);
+        await AsyncStorage.removeItem(KNOWN_IDS_KEY);
+      }
+      await AsyncStorage.setItem(OWNER_KEY, user.id);
+      if (!remote) return;
+      const known = new Set<string>(JSON.parse((await AsyncStorage.getItem(KNOWN_IDS_KEY)) || '[]'));
+      if (cancelled) return;
+      const { tasks: t, events: e, goals: g, notes: n } = remote;
+      if (t) setTasks(p => mergeById(p, t, known, x => void createTaskOnServer(accessToken, x)).map(normalizeTask));
+      if (e) setEvents(p => mergeById(p, e, known, x => void createEventOnServer(accessToken, x)));
+      if (g) setGoals(p => mergeById(p, g, known, x => void createGoalOnServer(accessToken, x)));
+      if (n) setNotes(p => mergeById(p, n, known, x => void upsertNoteOnServer(accessToken, x)));
+      const ids = [t, e, g, n].flatMap(list => (list ?? []).map(x => x.id));
+      await AsyncStorage.setItem(KNOWN_IDS_KEY, JSON.stringify(ids));
       if (remote.categories && remote.categories.length > 0) setCategories(remote.categories);
       if (remote.settings) setSettings(prev => ({ ...prev, ...remote.settings }));
     });
     return () => {
       cancelled = true;
     };
-  }, [hydrated, accessToken]);
+  }, [hydrated, authToken, settings.autoBackup]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -169,6 +213,14 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     });
   }, [tasks, events, goals, notes, notifications, categories, settings, hydrated]);
 
+  // Refresh "Today"/"Tomorrow" labels when the app comes back to the foreground
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') setTasks(prev => prev.map(normalizeTask));
+    });
+    return () => sub.remove();
+  }, []);
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => {
@@ -178,64 +230,60 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   // Tasks
   const addTask = (task: Omit<TaskItem, 'id' | 'completed'>) => {
-    const created: TaskItem = {
+    const created: TaskItem = normalizeTask({
       ...task,
       id: `t_${Date.now()}`,
       completed: false,
       homeFeatured: true,
       isUserAdded: true,
-    };
+    });
     setTasks(prev => [created, ...prev]);
     void createTaskOnServer(accessToken, created);
     void scheduleTaskNotification(created, settings.pushNotifications).then(notificationId => {
       if (!notificationId) return;
       setTasks(prev => prev.map(t => (t.id === created.id ? { ...t, notificationId } : t)));
     });
-    pushInAppNotification(`Task scheduled: ${created.title}`, created.time);
+    pushInAppNotification(`Task scheduled: ${created.title}`);
     showToast('Task added');
   };
 
+  const rescheduleTask = async (task: TaskItem, enabled: boolean) => {
+    await cancelScheduledNotification(task.notificationId);
+    const notificationId = await scheduleTaskNotification(task, enabled);
+    setTasks(prev => prev.map(t => (t.id === task.id ? { ...t, notificationId } : t)));
+  };
+
+  const rescheduleEvent = async (event: CalendarEvent, enabled: boolean) => {
+    await cancelScheduledNotification(event.notificationId);
+    const notificationId = await scheduleEventNotification(event, enabled);
+    setEvents(prev => prev.map(e => (e.id === event.id ? { ...e, notificationId } : e)));
+  };
+
   const updateTask = (id: string, updates: Partial<TaskItem>) => {
-    let target: TaskItem | undefined;
-    setTasks(prev =>
-      prev.map(t => {
-        if (t.id !== id) return t;
-        target = { ...t, ...updates };
-        return target;
-      }),
-    );
-    void updateTaskOnServer(accessToken, id, updates);
-    if (target) {
-      const updated = target;
-      void cancelScheduledNotification(updated.notificationId).then(async () => {
-        const nextNotifId = await scheduleTaskNotification(updated, settings.pushNotifications);
-        if (nextNotifId !== updated.notificationId) {
-          setTasks(prev =>
-            prev.map(t => (t.id === id ? { ...t, notificationId: nextNotifId } : t)),
-          );
-        }
-      });
-    }
+    const current = tasks.find(t => t.id === id);
+    if (!current) return;
+    const completedAt =
+      updates.completed === undefined || updates.completed === current.completed
+        ? current.completedAt
+        : updates.completed ? new Date().toISOString() : '';
+    const next = normalizeTask({ ...current, ...updates, completedAt });
+    setTasks(prev => prev.map(t => (t.id === id ? next : t)));
+    void updateTaskOnServer(accessToken, id, { ...updates, completedAt, bucket: next.bucket });
+    void rescheduleTask(next, settings.pushNotifications);
     showToast('Task updated');
   };
 
   const toggleTask = (id: string) => {
-    setTasks(prev =>
-      prev.map(t => {
-        if (t.id !== id) return t;
-        const completed = !t.completed;
-        const nextTask = { ...t, completed };
-        void updateTaskOnServer(accessToken, id, { completed });
-        if (completed) {
-          void cancelScheduledNotification(t.notificationId);
-          pushInAppNotification(`Completed task: ${t.title}`);
-        } else {
-          void scheduleTaskNotification(nextTask, settings.pushNotifications);
-        }
-        showToast(completed ? 'Task completed!' : 'Task marked active');
-        return nextTask;
-      }),
-    );
+    const current = tasks.find(t => t.id === id);
+    if (!current) return;
+    const completed = !current.completed;
+    const completedAt = completed ? new Date().toISOString() : '';
+    const next = { ...current, completed, completedAt };
+    setTasks(prev => prev.map(t => (t.id === id ? next : t)));
+    void updateTaskOnServer(accessToken, id, { completed, completedAt });
+    void rescheduleTask(next, settings.pushNotifications);
+    if (completed) pushInAppNotification(`Completed task: ${current.title}`);
+    showToast(completed ? 'Task completed!' : 'Task marked active');
   };
 
   const deleteTask = (id: string) => {
@@ -257,31 +305,17 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!notificationId) return;
       setEvents(prev => prev.map(e => (e.id === created.id ? { ...e, notificationId } : e)));
     });
-    pushInAppNotification(`Event scheduled: ${created.title}`, created.time);
+    pushInAppNotification(`Event scheduled: ${created.title}`);
     showToast('Event scheduled');
   };
 
   const updateEvent = (id: string, updates: Partial<CalendarEvent>) => {
-    let target: CalendarEvent | undefined;
-    setEvents(prev =>
-      prev.map(e => {
-        if (e.id !== id) return e;
-        target = { ...e, ...updates };
-        return target;
-      }),
-    );
+    const current = events.find(e => e.id === id);
+    if (!current) return;
+    const next = { ...current, ...updates };
+    setEvents(prev => prev.map(e => (e.id === id ? next : e)));
     void updateEventOnServer(accessToken, id, updates);
-    if (target) {
-      const updated = target;
-      void cancelScheduledNotification(updated.notificationId).then(async () => {
-        const nextNotifId = await scheduleEventNotification(updated, settings.pushNotifications);
-        if (nextNotifId !== updated.notificationId) {
-          setEvents(prev =>
-            prev.map(e => (e.id === id ? { ...e, notificationId: nextNotifId } : e)),
-          );
-        }
-      });
-    }
+    void rescheduleEvent(next, settings.pushNotifications);
     showToast('Event updated');
   };
 
@@ -356,17 +390,14 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   // Notes
   const saveNote = (payload: Partial<NoteItem> & { title: string; body: string }): NoteItem => {
     if (payload.id) {
-      let updated!: NoteItem;
-      setNotes(prev =>
-        prev.map(n => {
-          if (n.id !== payload.id) return n;
-          updated = { ...n, ...payload, date: formatShortDate() };
-          void upsertNoteOnServer(accessToken, updated);
-          return updated;
-        }),
-      );
-      showToast('Note updated');
-      return updated;
+      const current = notes.find(n => n.id === payload.id);
+      if (current) {
+        const updated: NoteItem = { ...current, ...payload, id: current.id, date: formatShortDate() };
+        setNotes(prev => prev.map(n => (n.id === updated.id ? updated : n)));
+        void upsertNoteOnServer(accessToken, updated);
+        showToast('Note updated');
+        return updated;
+      }
     }
     const created: NoteItem = {
       id: `n_${Date.now()}`,
@@ -420,11 +451,12 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const updateSettings = (updates: Partial<AppSettings>) => {
-    setSettings(prev => {
-      const next = { ...prev, ...updates };
-      void scheduleDailyReminder(next.dailyReminder, next.pushNotifications);
-      return next;
-    });
+    const next = { ...settings, ...updates };
+    setSettings(next);
+    if (next.pushNotifications !== settings.pushNotifications) {
+      tasks.forEach(t => void rescheduleTask(t, next.pushNotifications));
+      events.forEach(e => void rescheduleEvent(e, next.pushNotifications));
+    }
     void updateSettingsOnServer(accessToken, updates);
     showToast('Settings updated');
   };

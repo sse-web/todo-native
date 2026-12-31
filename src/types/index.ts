@@ -28,10 +28,13 @@ export interface TaskItem {
   id: string;
   title: string;
   time: string;
+  /** YYYY-MM-DD */
+  dueDate?: string;
   bucket: TaskBucket;
   priority: TaskPriority;
   category: TaskCategory;
   completed: boolean;
+  completedAt?: string;
   homeFeatured?: boolean;
   isUserAdded?: boolean;
   notificationId?: string;
