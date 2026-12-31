@@ -46,7 +46,7 @@
       "apiBaseUrl": "https://todo-native-backend.vercel.app",
       "sseAuth": {
         "issuer": "https://sse-account.vercel.app",
-        "clientId": "eQLQTinInbejFggIBELSuLnjDUMIiQpn",
+        "clientId": "DAlOKVaDMNvlVXaLyUJFebaCtylTpmMf",
         "redirectUri": "sse.world.todo:/oauth2redirect",
         "scopes": [
           "openid",

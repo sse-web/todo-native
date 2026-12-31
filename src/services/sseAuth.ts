@@ -2,7 +2,6 @@ import * as AuthSession from 'expo-auth-session';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import Constants from 'expo-constants';
-import { getApiBaseUrl } from './api';
 import type { SSEUser } from '../types';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -27,14 +26,14 @@ const extraAuth = (Constants.expoConfig?.extra as {
 
 export const SSE_AUTH_CONFIG = {
   issuer: (extraAuth?.issuer ?? 'https://sse-account.vercel.app').replace(/\/+$/, ''),
-  clientId: extraAuth?.clientId ?? 'eQLQTinInbejFggIBELSuLnjDUMIiQpn',
+  clientId: extraAuth?.clientId ?? 'DAlOKVaDMNvlVXaLyUJFebaCtylTpmMf',
   redirectUri: extraAuth?.redirectUri ?? 'sse.world.todo:/oauth2redirect',
   scopes: extraAuth?.scopes ?? ['openid', 'profile', 'email', 'offline_access'],
 };
 
 /**
- * Exact Better Auth (`@better-auth/oauth-provider`) endpoints on sse-account-web:
- * mounted under `/api/auth/oauth2/*`.
+ * Exact Better Auth (`@better-auth/oauth-provider`) endpoints on sse-account-web.
+ * Uses direct OAuth 2.1 + PKCE (public native client, no client_secret).
  */
 const discovery: AuthSession.DiscoveryDocument = {
   authorizationEndpoint: `${SSE_AUTH_CONFIG.issuer}/api/auth/oauth2/authorize`,
@@ -122,66 +121,12 @@ export async function fetchSSEProfile(
   };
 }
 
-interface BackendTokenResponse {
-  accessToken?: string;
-  refreshToken?: string;
-  expiresIn?: number;
-  user?: SSEUser;
-  error?: string;
-}
-
-async function exchangeViaBackend(payload: {
-  grantType: 'authorization_code' | 'refresh_token';
-  code?: string;
-  codeVerifier?: string;
-  redirectUri?: string;
-  refreshToken?: string;
-}): Promise<BackendTokenResponse | null> {
-  const apiBase = getApiBaseUrl();
-  if (!apiBase) return null;
-
-  const res = await fetch(`${apiBase}/api/auth/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({
-      ...payload,
-      clientId: SSE_AUTH_CONFIG.clientId,
-    }),
-  });
-
-  const data = (await res.json().catch(() => ({}))) as BackendTokenResponse;
-  if (!res.ok) {
-    throw new Error(data.error || `Token exchange failed (${res.status})`);
-  }
-  return data;
-}
-
 /**
- * Refreshes an expired SSE Accounts access token using the stored refresh token.
+ * Refreshes an expired SSE Accounts access token directly via PKCE public client.
  */
 export async function refreshSSESession(current: StoredSession): Promise<StoredSession | null> {
   if (!current.refreshToken) return null;
   try {
-    const apiBase = getApiBaseUrl();
-    if (apiBase) {
-      const data = await exchangeViaBackend({
-        grantType: 'refresh_token',
-        refreshToken: current.refreshToken,
-      });
-      if (data?.accessToken) {
-        const user =
-          data.user ?? (await fetchSSEProfile(data.accessToken, current.user.streak));
-        const next: StoredSession = {
-          accessToken: data.accessToken,
-          refreshToken: data.refreshToken ?? current.refreshToken,
-          expiresAt: data.expiresIn ? Date.now() + data.expiresIn * 1000 : undefined,
-          user: { ...user, streak: current.user.streak },
-        };
-        await saveSession(next);
-        return next;
-      }
-    }
-
     const tokenResult = await AuthSession.refreshAsync(
       {
         clientId: SSE_AUTH_CONFIG.clientId,
@@ -204,9 +149,7 @@ export async function refreshSSESession(current: StoredSession): Promise<StoredS
 }
 
 /**
- * Launches SSE Accounts OAuth 2.1 PKCE login (`sse.world.todo:/oauth2redirect`).
- * Uses the Vercel backend `/api/auth/token` endpoint when configured so confidential
- * clients (with `SSE_CLIENT_SECRET` stored on Vercel) and public PKCE clients both work.
+ * Launches direct SSE Accounts OAuth 2.1 PKCE login (`sse.world.todo:/oauth2redirect`).
  */
 export async function signInWithSSEAccounts(): Promise<StoredSession> {
   const request = new AuthSession.AuthRequest({
@@ -228,48 +171,23 @@ export async function signInWithSSEAccounts(): Promise<StoredSession> {
     );
   }
 
-  let accessToken = '';
-  let refreshToken: string | undefined;
-  let expiresAt: number | undefined;
-  let user: SSEUser | undefined;
-
-  const apiBase = getApiBaseUrl();
-  if (apiBase) {
-    const data = await exchangeViaBackend({
-      grantType: 'authorization_code',
+  const tokenResult = await AuthSession.exchangeCodeAsync(
+    {
+      clientId: SSE_AUTH_CONFIG.clientId,
       code: result.params.code,
-      codeVerifier: request.codeVerifier,
       redirectUri: SSE_AUTH_CONFIG.redirectUri,
-    });
-    if (!data?.accessToken) {
-      throw new Error('SSE Accounts did not return an access token.');
-    }
-    accessToken = data.accessToken;
-    refreshToken = data.refreshToken;
-    expiresAt = data.expiresIn ? Date.now() + data.expiresIn * 1000 : undefined;
-    user = data.user;
-  } else {
-    const tokenResult = await AuthSession.exchangeCodeAsync(
-      {
-        clientId: SSE_AUTH_CONFIG.clientId,
-        code: result.params.code,
-        redirectUri: SSE_AUTH_CONFIG.redirectUri,
-        extraParams: request.codeVerifier ? { code_verifier: request.codeVerifier } : undefined,
-      },
-      discovery,
-    );
-    accessToken = tokenResult.accessToken;
-    refreshToken = tokenResult.refreshToken;
-    expiresAt = tokenResult.expiresIn ? Date.now() + tokenResult.expiresIn * 1000 : undefined;
-  }
+      extraParams: request.codeVerifier ? { code_verifier: request.codeVerifier } : undefined,
+    },
+    discovery,
+  );
 
-  const resolvedUser = user ?? (await fetchSSEProfile(accessToken, 0));
+  const user = await fetchSSEProfile(tokenResult.accessToken, 0);
 
   const session: StoredSession = {
-    accessToken,
-    refreshToken,
-    expiresAt,
-    user: resolvedUser,
+    accessToken: tokenResult.accessToken,
+    refreshToken: tokenResult.refreshToken,
+    expiresAt: tokenResult.expiresIn ? Date.now() + tokenResult.expiresIn * 1000 : undefined,
+    user,
   };
 
   await saveSession(session);
