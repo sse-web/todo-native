@@ -2,7 +2,10 @@ const crypto = require('crypto');
 const { connectDB } = require('./db');
 const { UserProfile } = require('./models');
 
-const ISSUER = (process.env.SSE_ACCOUNTS_ISSUER || 'https://accounts.sse.world').replace(/\/+$/, '');
+const ISSUER = (process.env.SSE_ACCOUNTS_ISSUER || 'https://sse-account.vercel.app').replace(
+  /\/+$/,
+  '',
+);
 
 const tokenCache = global.__sseTodoTokenCache || (global.__sseTodoTokenCache = new Map());
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -11,14 +14,8 @@ function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-async function verifyWithSSEAccounts(token) {
-  const key = hashToken(token);
-  const cached = tokenCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) {
-    return { user: cached.user, fromCache: true };
-  }
-
-  const res = await fetch(`${ISSUER}/oauth2/userinfo`, {
+async function fetchSSEUserInfo(token) {
+  const res = await fetch(`${ISSUER}/api/auth/oauth2/userinfo`, {
     method: 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -32,17 +29,30 @@ async function verifyWithSSEAccounts(token) {
   const userId = String(data.sub || data.id || '');
   if (!userId) return null;
 
-  const fullName = String(data.name || data.preferred_username || data.email || 'SSE User').trim();
+  const fullName = String(
+    data.name || data.username || data.preferred_username || data.email || 'SSE User',
+  ).trim();
   const firstName = String(data.given_name || fullName.split(/\s+/)[0] || fullName).trim();
   const avatarUrl = String(data.picture || data.image || data.avatar_url || '').trim();
 
-  const user = {
+  return {
     userId,
     fullName,
     firstName,
     email: String(data.email || '').trim(),
     avatarUrl,
   };
+}
+
+async function verifyWithSSEAccounts(token) {
+  const key = hashToken(token);
+  const cached = tokenCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return { user: cached.user, fromCache: true };
+  }
+
+  const user = await fetchSSEUserInfo(token);
+  if (!user) return null;
 
   tokenCache.set(key, { user, expiresAt: Date.now() + CACHE_TTL_MS });
   return { user, fromCache: false };
@@ -88,4 +98,8 @@ async function authenticateRequest(req, res) {
   return identity;
 }
 
-module.exports = { authenticateRequest };
+module.exports = {
+  ISSUER,
+  fetchSSEUserInfo,
+  authenticateRequest,
+};

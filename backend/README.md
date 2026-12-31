@@ -1,49 +1,30 @@
 # SSE To-Do Backend (Vercel Serverless Functions)
 
-Zero-Express **Vercel Serverless Functions** backend for **SSE To-Do** (`sse.world.todo`), powered by MongoDB (Mongoose with warm connection caching) and strict **SSE Accounts** OAuth Bearer token verification.
+Zero-Express **Vercel Serverless Functions** backend for **SSE To-Do** (`sse.world.todo`), powered by MongoDB (Mongoose with warm connection caching) and **SSE Accounts** (`sse-account-web` Better Auth OAuth 2.1).
 
-Uses **9 serverless functions** total, fitting cleanly inside Vercel's free Hobby plan limit (12 functions).
+Uses **10 serverless functions** total, fitting cleanly inside Vercel's free Hobby plan limit (12 functions).
 
 ## Authentication & Identity Rules
-- Every `/api/*` endpoint (except `/api/health`) strictly verifies the `Authorization: Bearer <SSE_ACCESS_TOKEN>` against `${SSE_ACCOUNTS_ISSUER}/oauth2/userinfo`.
-- User **name, email, and profile photo** are read-only and automatically synced from SSE Accounts — clients cannot edit them.
+- `POST /api/auth/token` exchanges OAuth authorization codes (with PKCE) and refresh tokens against `${SSE_ACCOUNTS_ISSUER}/api/auth/oauth2/token` using `SSE_CLIENT_ID` + `SSE_CLIENT_SECRET` (kept safely on Vercel, never shipped in the APK).
+- Every `/api/*` data endpoint strictly verifies `Authorization: Bearer <SSE_ACCESS_TOKEN>` against `${SSE_ACCOUNTS_ISSUER}/api/auth/oauth2/userinfo`.
+- User **name, email, and profile photo** are read-only and automatically synced from SSE Accounts — clients cannot modify them.
 
-## Deploy to Vercel
+## Vercel Environment Variables
 
-### Option A: GitHub Import (Recommended)
-1. Push this repo to GitHub.
-2. In [Vercel](https://vercel.com/new), import the repo and set **Root Directory** to `backend`.
-3. Add Environment Variables in Vercel Project Settings:
-   - `MONGODB_URI` — your MongoDB Atlas connection string
-   - `SSE_ACCOUNTS_ISSUER` — `https://accounts.sse.world`
-   - `CORS_ORIGIN` — `*`
-4. Click **Deploy**.
+Set these in **Vercel Project → Settings → Environment Variables**:
 
-### Option B: Vercel CLI
-```bash
-cd backend
-npm install
-vercel --prod
-```
-
-Check health after deploy:
-```bash
-curl https://<your-project>.vercel.app/api/health
-```
-
-## Connect the Mobile App
-
-Set your Vercel URL in `app.json` → `expo.extra.apiBaseUrl`:
-```json
-"apiBaseUrl": "https://<your-project>.vercel.app"
-```
-Or pass `EXPO_PUBLIC_API_URL=https://<your-project>.vercel.app` at build time. When left blank or offline, the app runs 100% offline-first using local AsyncStorage.
+- `MONGODB_URI` — your MongoDB Atlas connection string
+- `SSE_ACCOUNTS_ISSUER` — `https://sse-account.vercel.app`
+- `SSE_CLIENT_ID` — `eQLQTinInbejFggIBELSuLnjDUMIiQpn`
+- `SSE_CLIENT_SECRET` — your OAuth Client Secret from SSE Accounts *(leave blank only if your OAuth client is marked Public)*
+- `CORS_ORIGIN` — `*`
 
 ## Endpoints
 
 | Method | Path | Function |
 | --- | --- | --- |
 | `GET` | `/api/health` (or `/health`) | `api/health.js` |
+| `POST` | `/api/auth/token` | `api/auth.js` |
 | `GET` | `/api/sync` | `api/sync.js` |
 | `GET` | `/api/me` (read-only, SSE Accounts synced) | `api/me.js` |
 | `GET` / `POST` / `PATCH` / `DELETE` | `/api/tasks` & `/api/tasks/:id` | `api/tasks.js` |
