@@ -1,6 +1,9 @@
-name: Android APK Build
+name: Android APK Build & Release
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       build_type:
@@ -11,23 +14,24 @@ on:
         options:
           - release
           - debug
-  push:
-    branches:
-      - main
-    tags:
-      - "v*"
 
 permissions:
   contents: write
 
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build-android:
+  build:
     name: Build SSE To-Do APK
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     env:
       JAVA_VERSION: "17"
       NODE_VERSION: "20"
+      HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -48,6 +52,11 @@ jobs:
           distribution: temurin
           java-version: ${{ env.JAVA_VERSION }}
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
 
@@ -65,6 +74,44 @@ jobs:
       - name: TypeScript check
         run: npm run typecheck
 
+      - name: Resolve version & versionCode
+        run: |
+          python3 - << 'PY'
+          import json, os, re
+
+          ref = os.environ.get("GITHUB_REF", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          cfg = json.load(open("app.json", "r", encoding="utf-8"))
+          expo = cfg["expo"]
+
+          if ref.startswith("refs/tags/v"):
+              version = ref_name.lstrip("v")
+              nums = [int(x) for x in re.findall(r"\d+", version)]
+              major = nums[0] if len(nums) > 0 else 1
+              minor = nums[1] if len(nums) > 1 else 0
+              patch = nums[2] if len(nums) > 2 else 0
+              version_code = major * 10000 + minor * 100 + patch
+              expo["version"] = version
+              expo.setdefault("android", {})["versionCode"] = version_code
+              with open("app.json", "w", encoding="utf-8") as f:
+                  json.dump(cfg, f, indent=2)
+                  f.write("\n")
+          else:
+              version = str(expo.get("version", "1.0.0"))
+              version_code = int(expo.get("android", {}).get("versionCode", 10000))
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as out:
+              out.write(f"APP_VERSION={version}\n")
+              out.write(f"APP_VERSION_CODE={version_code}\n")
+          print(f"Resolved version={version} versionCode={version_code}")
+          PY
+
+      - name: Require release keystore on v* tag
+        if: startsWith(github.ref, 'refs/tags/v') && env.HAS_KEYSTORE != 'true'
+        run: |
+          echo "ERROR: A v* tag release must be signed with KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD secrets."
+          exit 1
+
       - name: Generate Android native project (Expo Prebuild)
         run: npx expo prebuild --platform android --clean --no-install
 
@@ -81,14 +128,14 @@ jobs:
           python3 - << 'PY'
           import os, re
           gp = "android/gradle.properties"
-          with open(gp, "a") as f:
+          with open(gp, "a", encoding="utf-8") as f:
               f.write("\nSSE_UPLOAD_STORE_FILE=release.keystore\n")
               f.write(f"SSE_UPLOAD_KEY_ALIAS={os.environ['KEY_ALIAS']}\n")
               f.write(f"SSE_UPLOAD_STORE_PASSWORD={os.environ['KEYSTORE_PASSWORD']}\n")
               f.write(f"SSE_UPLOAD_KEY_PASSWORD={os.environ['KEY_PASSWORD']}\n")
 
           bg = "android/app/build.gradle"
-          gradle = open(bg).read()
+          gradle = open(bg, "r", encoding="utf-8").read()
           signing_block = """
           signingConfigs {
               release {
@@ -112,7 +159,7 @@ jobs:
                       )
                   return block
               gradle = re.sub(r"release\s*\{[^}]*\}", patch_release, gradle, count=1)
-              open(bg, "w").write(gradle)
+              open(bg, "w", encoding="utf-8").write(gradle)
           print("Release signing configured in android/app/build.gradle")
           PY
 
@@ -122,85 +169,119 @@ jobs:
           chmod +x gradlew
           VARIANT="${{ github.event.inputs.build_type || 'release' }}"
           if [ "$VARIANT" = "debug" ]; then
-            ./gradlew assembleDebug --no-daemon
+            ./gradlew assembleDebug --no-daemon --stacktrace
           else
-            ./gradlew assembleRelease --no-daemon
+            ./gradlew assembleRelease --no-daemon --stacktrace
           fi
 
-      - name: Locate, verify APK & generate SSE Stores update manifest
-        id: apk
+      - name: Stage & hash APK
         run: |
+          mkdir -p dist
           VARIANT="${{ github.event.inputs.build_type || 'release' }}"
-          python3 - << 'PY'
-          import hashlib, json, os, shutil
-
-          variant = os.environ.get("VARIANT", "release")
-          app_cfg = json.load(open("app.json"))["expo"]
-          version = str(app_cfg.get("version", "1.0.0"))
-          version_code = int(app_cfg.get("android", {}).get("versionCode", 10000))
-          slug = str(app_cfg.get("extra", {}).get("updates", {}).get("slug", "sse-todo"))
-          edition = str(app_cfg.get("extra", {}).get("updates", {}).get("edition", "full"))
-
-          if variant == "debug":
-              apk_src = "android/app/build/outputs/apk/debug/app-debug.apk"
-              apk_name = f"{slug}-v{version}-debug.apk"
-          else:
-              apk_src = "android/app/build/outputs/apk/release/app-release.apk"
-              apk_name = f"{slug}-v{version}-{edition}.apk"
-
-          assert os.path.isfile(apk_src), f"Missing APK at {apk_src}"
-          shutil.copyfile(apk_src, apk_name)
-
-          size = os.path.getsize(apk_name)
-          sha256 = hashlib.sha256(open(apk_name, "rb").read()).hexdigest()
-          sha_file = f"{apk_name}.sha256"
-          with open(sha_file, "w") as f:
-              f.write(f"{sha256}  {apk_name}\n")
-
-          manifest_name = f"{slug}-update-{edition}.json"
-          manifest = {
-              "schema": 1,
-              "app": slug,
-              "edition": edition,
-              "version": version,
-              "versionCode": version_code,
-              "apk": {
-                  "name": apk_name,
-                  "size": size,
-                  "sha256": sha256,
-              },
-              "patches": [],
-              "notes": f"SSE To-Do v{version} release.",
-          }
-          with open(manifest_name, "w") as f:
-              json.dump(manifest, f, indent=2)
-              f.write("\n")
-
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"apk_file={apk_name}\n")
-              out.write(f"sha_file={sha_file}\n")
-              out.write(f"manifest_file={manifest_name}\n")
-          print(f"Prepared {apk_name} ({size} bytes) and {manifest_name}")
-          PY
-        env:
-          VARIANT: ${{ github.event.inputs.build_type || 'release' }}
+          if [ "$VARIANT" = "debug" ]; then
+            APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+            APK_NAME="sse-todo-v${APP_VERSION}-debug.apk"
+          else
+            APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+            APK_NAME="sse-todo-v${APP_VERSION}-full.apk"
+          fi
+          test -f "$APK_SRC"
+          cp "$APK_SRC" "dist/${APK_NAME}"
+          (cd dist && sha256sum "${APK_NAME}" | tee "${APK_NAME}.sha256")
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.apk.outputs.apk_file }}
-          path: |
-            ${{ steps.apk.outputs.apk_file }}
-            ${{ steps.apk.outputs.sha_file }}
-            ${{ steps.apk.outputs.manifest_file }}
+          name: sse-todo-v${{ env.APP_VERSION }}-${{ (github.event.inputs.build_type || 'release') == 'debug' && 'debug' || 'full' }}
+          path: dist/*
           retention-days: 30
 
-      - name: Attach APK & SSE Stores manifest to GitHub Release (on tag push)
-        if: startsWith(github.ref, 'refs/tags/v')
+  release:
+    name: Publish Release & Differential Patches
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download built APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          pattern: sse-todo-v*
+          path: dist
+          merge-multiple: true
+
+      - name: Install bsdiff
+        run: sudo apt-get update && sudo apt-get install -y bsdiff
+
+      - name: Fetch previous releases for differential patches
+        run: |
+          mkdir -p prev
+          for tag in $(gh release list --limit 8 --json tagName --jq '.[].tagName' | grep -v "^${GITHUB_REF_NAME}$" | head -4); do
+            mkdir -p "prev/$tag"
+            gh release download "$tag" --pattern 'sse-todo-v*.apk' --pattern 'sse-todo-update-*.json' --dir "prev/$tag" || true
+          done
+          find prev -type f | sort
+
+      - name: Extract release notes from tag message
+        run: |
+          git fetch --tags --force
+          git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}" > notes.md || true
+          cat notes.md
+
+      - name: Determine release title (Major, Minor, or Small fix)
+        run: |
+          PREV="$(gh release list --limit 10 --json tagName --jq '.[].tagName' | grep -v "^${GITHUB_REF_NAME}$" | head -1 || true)"
+          KIND="$(python3 -c 'import sys
+          n = lambda v: [int(x) for x in (v.lstrip("v") or "0").split(".")[:2]]
+          a, b = n(sys.argv[1] or sys.argv[2]), n(sys.argv[2])
+          print("Major update" if a[0] != b[0] else "Minor update" if a[1:] != b[1:] else "Small fix")' "$PREV" "$GITHUB_REF_NAME")"
+          echo "TITLE=SSE To-Do ${GITHUB_REF_NAME} (${KIND})" >> "$GITHUB_ENV"
+
+      - name: Generate verified bsdiff patches & SSE Stores manifest
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          VERSION_CODE="$(python3 -c 'import re, sys
+          nums = [int(x) for x in re.findall(r"\d+", sys.argv[1])]
+          major = nums[0] if len(nums) > 0 else 1
+          minor = nums[1] if len(nums) > 1 else 0
+          patch = nums[2] if len(nums) > 2 else 0
+          print(major * 10000 + minor * 100 + patch)' "$VERSION")"
+          python3 scripts/make-update.py \
+            --app sse-todo \
+            --prefix sse-todo \
+            --edition full \
+            --apk "dist/sse-todo-v${VERSION}-full.apk" \
+            --version "$VERSION" \
+            --code "$VERSION_CODE" \
+            --prev prev \
+            --out dist \
+            --notes-file notes.md \
+            --max-patches 3
+          ls -la dist
+
+      - name: Add GitHub auto-notes only if release has none
+        run: |
+          BODY="$(gh release view "$GITHUB_REF_NAME" --json body --jq .body 2>/dev/null || true)"
+          if grep -qiE "what's changed|full changelog" <<< "$BODY"; then ADD=false; else ADD=true; fi
+          echo "ADD_NOTES=$ADD" >> "$GITHUB_ENV"
+
+      - name: Publish GitHub Release with APK, patches & manifest
         uses: softprops/action-gh-release@v2
         with:
+          name: ${{ env.TITLE }}
+          generate_release_notes: ${{ env.ADD_NOTES == 'true' }}
           files: |
-            ${{ steps.apk.outputs.apk_file }}
-            ${{ steps.apk.outputs.sha_file }}
-            ${{ steps.apk.outputs.manifest_file }}
-          generate_release_notes: true
+            dist/*.apk
+            dist/*.sha256
+            dist/*.patch
+            dist/sse-todo-update-*.json
