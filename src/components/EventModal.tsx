@@ -5,12 +5,12 @@ import { formatTime12h, NativeDateTimePicker, parseTimeToDate } from './NativeDa
 import { AppIcon } from './AppIcon';
 import { useTheme } from '../context/ThemeContext';
 import { ACCENT_MAP } from '../theme/colors';
-import { CALENDAR_DAYS } from '../data/seedData';
+import { formatReadableISODate, fromISODate, toISODate } from '../utils/helpers';
 import type { AccentColor, CalendarEvent } from '../types';
 
 interface EventModalProps {
   visible: boolean;
-  defaultDay: number;
+  defaultDate: string;
   editingEvent: CalendarEvent | null;
   onClose: () => void;
   onCreate: (event: Omit<CalendarEvent, 'id'>) => void;
@@ -22,7 +22,7 @@ const COLOR_OPTIONS: AccentColor[] = ['indigo', 'emerald', 'amber', 'rose'];
 
 export const EventModal: React.FC<EventModalProps> = ({
   visible,
-  defaultDay,
+  defaultDate,
   editingEvent,
   onClose,
   onCreate,
@@ -32,9 +32,10 @@ export const EventModal: React.FC<EventModalProps> = ({
   const { theme } = useTheme();
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('05:30 PM');
-  const [meta, setMeta] = useState('45 mins • Zoom');
-  const [day, setDay] = useState(defaultDay);
+  const [meta, setMeta] = useState('45 mins');
+  const [dateISO, setDateISO] = useState(defaultDate);
   const [color, setColor] = useState<AccentColor>('indigo');
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [timePickerOpen, setTimePickerOpen] = useState(false);
 
   useEffect(() => {
@@ -42,133 +43,167 @@ export const EventModal: React.FC<EventModalProps> = ({
       setTitle(editingEvent.title);
       setTime(editingEvent.time);
       setMeta(editingEvent.meta);
-      setDay(editingEvent.day);
+      setDateISO(editingEvent.date || defaultDate);
       setColor(editingEvent.color);
     } else {
       setTitle('');
       setTime('05:30 PM');
-      setMeta('45 mins • Zoom');
-      setDay(defaultDay);
+      setMeta('45 mins');
+      setDateISO(defaultDate);
       setColor('indigo');
     }
-  }, [editingEvent, defaultDay, visible]);
+  }, [editingEvent, defaultDate, visible]);
 
   const handleSubmit = () => {
     const trimmed = title.trim();
     if (!trimmed) return;
+    const day = fromISODate(dateISO).getDate();
+    const payload = {
+      title: trimmed,
+      time: time.trim() || '05:00 PM',
+      meta: meta.trim() || '1 hour',
+      date: dateISO,
+      day,
+      color,
+    };
     if (editingEvent) {
-      onUpdate(editingEvent.id, { title: trimmed, time: time.trim() || '05:00 PM', meta: meta.trim() || '1 hour', day, color });
+      onUpdate(editingEvent.id, payload);
     } else {
-      onCreate({ title: trimmed, time: time.trim() || '05:00 PM', meta: meta.trim() || '1 hour', day, color });
+      onCreate(payload);
     }
     onClose();
   };
 
   return (
     <>
-    <BottomSheetModal
-      visible={visible}
-      title={editingEvent ? 'Edit Event' : `Add Event (Apr ${day})`}
-      onClose={onClose}>
-      <View style={styles.form}>
-        <Text style={[styles.label, { color: theme.textSecondary }]}>Event Title</Text>
-        <TextInput
-          value={title}
-          onChangeText={setTitle}
-          placeholder="e.g., Architecture Sync"
-          placeholderTextColor={theme.textMuted}
-          style={[
-            styles.input,
-            { backgroundColor: theme.inputBg, borderColor: theme.border, color: theme.textPrimary },
-          ]}
-        />
+      <BottomSheetModal
+        visible={visible}
+        title={editingEvent ? 'Edit Event' : 'Add Event'}
+        onClose={onClose}>
+        <View style={styles.form}>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>Event Title</Text>
+          <TextInput
+            value={title}
+            onChangeText={setTitle}
+            placeholder="e.g., Team Sync"
+            placeholderTextColor={theme.textMuted}
+            style={[
+              styles.input,
+              { backgroundColor: theme.inputBg, borderColor: theme.border, color: theme.textPrimary },
+            ]}
+          />
 
-        <Text style={[styles.label, { color: theme.textSecondary }]}>Day</Text>
-        <View style={styles.dayRow}>
-          {CALENDAR_DAYS.map(d => {
-            const active = day === d.num;
-            return (
+          <View style={styles.twoCol}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Date</Text>
               <Pressable
-                key={d.num}
-                onPress={() => setDay(d.num)}
+                onPress={() => setDatePickerOpen(true)}
                 style={[
-                  styles.dayChip,
-                  { backgroundColor: active ? theme.brand : theme.inputBg },
+                  styles.input,
+                  {
+                    backgroundColor: theme.inputBg,
+                    borderColor: theme.border,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                  },
                 ]}>
-                <Text style={{ fontSize: 10, color: active ? '#FFF' : theme.textMuted }}>{d.dow}</Text>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: active ? '#FFF' : theme.textPrimary }}>
-                  {d.num}
+                <AppIcon name="calendar-outline" size={16} color={theme.brand} />
+                <Text
+                  numberOfLines={1}
+                  style={{ color: theme.textPrimary, fontSize: 13, fontWeight: '600' }}>
+                  {formatReadableISODate(dateISO)}
                 </Text>
               </Pressable>
-            );
-          })}
-        </View>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.label, { color: theme.textSecondary }]}>Time</Text>
+              <Pressable
+                onPress={() => setTimePickerOpen(true)}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: theme.inputBg,
+                    borderColor: theme.border,
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 6,
+                  },
+                ]}>
+                <AppIcon name="time-outline" size={16} color={theme.brand} />
+                <Text style={{ color: theme.textPrimary, fontSize: 13.5, fontWeight: '600' }}>
+                  {time}
+                </Text>
+              </Pressable>
+            </View>
+          </View>
 
-        <View style={styles.twoCol}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.label, { color: theme.textSecondary }]}>Time</Text>
+          <Text style={[styles.label, { color: theme.textSecondary }]}>Duration &amp; Place</Text>
+          <TextInput
+            value={meta}
+            onChangeText={setMeta}
+            placeholder="e.g., 45 mins • Office"
+            placeholderTextColor={theme.textMuted}
+            style={[
+              styles.input,
+              { backgroundColor: theme.inputBg, borderColor: theme.border, color: theme.textPrimary },
+            ]}
+          />
+
+          <Text style={[styles.label, { color: theme.textSecondary }]}>Accent Color</Text>
+          <View style={styles.colorRow}>
+            {COLOR_OPTIONS.map(c => (
+              <Pressable
+                key={c}
+                onPress={() => setColor(c)}
+                style={[
+                  styles.colorDot,
+                  {
+                    backgroundColor: ACCENT_MAP[c].solid,
+                    borderWidth: color === c ? 3 : 0,
+                    borderColor: theme.textPrimary,
+                  },
+                ]}
+              />
+            ))}
+          </View>
+
+          <View style={styles.actions}>
+            {editingEvent && (
+              <Pressable
+                onPress={() => {
+                  onDelete(editingEvent.id);
+                  onClose();
+                }}
+                style={[styles.deleteBtn, { backgroundColor: 'rgba(239,68,68,0.14)' }]}>
+                <Text style={styles.deleteText}>Delete</Text>
+              </Pressable>
+            )}
             <Pressable
-              onPress={() => setTimePickerOpen(true)}
-              style={[
-                styles.input,
-                { backgroundColor: theme.inputBg, borderColor: theme.border, flexDirection: 'row', alignItems: 'center', gap: 6 },
-              ]}>
-              <AppIcon name="time-outline" size={16} color={theme.brand} />
-              <Text style={{ color: theme.textPrimary, fontSize: 13.5, fontWeight: '600' }}>{time}</Text>
+              onPress={handleSubmit}
+              style={[styles.saveBtn, { backgroundColor: theme.brand }]}>
+              <Text style={styles.saveText}>{editingEvent ? 'Update Event' : 'Add to Calendar'}</Text>
             </Pressable>
           </View>
-          <View style={{ flex: 1.2 }}>
-            <Text style={[styles.label, { color: theme.textSecondary }]}>Duration &amp; Place</Text>
-            <TextInput
-              value={meta}
-              onChangeText={setMeta}
-              placeholderTextColor={theme.textMuted}
-              style={[
-                styles.input,
-                { backgroundColor: theme.inputBg, borderColor: theme.border, color: theme.textPrimary },
-              ]}
-            />
-          </View>
         </View>
+      </BottomSheetModal>
 
-        <Text style={[styles.label, { color: theme.textSecondary }]}>Accent Color</Text>
-        <View style={styles.colorRow}>
-          {COLOR_OPTIONS.map(c => (
-            <Pressable
-              key={c}
-              onPress={() => setColor(c)}
-              style={[
-                styles.colorDot,
-                {
-                  backgroundColor: ACCENT_MAP[c].solid,
-                  borderWidth: color === c ? 3 : 0,
-                  borderColor: theme.textPrimary,
-                },
-              ]}
-            />
-          ))}
-        </View>
-
-        <View style={styles.actions}>
-          {editingEvent && (
-            <Pressable
-              onPress={() => {
-                onDelete(editingEvent.id);
-                onClose();
-              }}
-              style={[styles.deleteBtn, { backgroundColor: 'rgba(239,68,68,0.14)' }]}>
-              <Text style={styles.deleteText}>Delete</Text>
-            </Pressable>
-          )}
-          <Pressable
-            onPress={handleSubmit}
-            style={[styles.saveBtn, { backgroundColor: theme.brand }]}>
-            <Text style={styles.saveText}>{editingEvent ? 'Update Event' : 'Add to Calendar'}</Text>
-          </Pressable>
-        </View>
-      </View>
-    </BottomSheetModal>
-    <NativeDateTimePicker visible={timePickerOpen} mode="time" title="Select Event Time" value={parseTimeToDate(time)} onClose={() => setTimePickerOpen(false)} onConfirm={d => setTime(formatTime12h(d))} />
+      <NativeDateTimePicker
+        visible={datePickerOpen}
+        mode="date"
+        title="Select Event Date"
+        value={fromISODate(dateISO)}
+        onClose={() => setDatePickerOpen(false)}
+        onConfirm={d => setDateISO(toISODate(d))}
+      />
+      <NativeDateTimePicker
+        visible={timePickerOpen}
+        mode="time"
+        title="Select Event Time"
+        value={parseTimeToDate(time)}
+        onClose={() => setTimePickerOpen(false)}
+        onConfirm={d => setTime(formatTime12h(d))}
+      />
     </>
   );
 };
@@ -182,14 +217,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 11,
     fontSize: 14,
-  },
-  dayRow: { flexDirection: 'row', gap: 6 },
-  dayChip: {
-    flex: 1,
-    borderRadius: 12,
-    paddingVertical: 8,
-    alignItems: 'center',
-    gap: 2,
   },
   twoCol: { flexDirection: 'row', gap: 10 },
   colorRow: { flexDirection: 'row', gap: 12, paddingVertical: 4 },

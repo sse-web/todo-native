@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { BottomNav } from '../components/BottomNav';
@@ -21,10 +21,12 @@ import { QuickNoteScreen } from '../screens/QuickNoteScreen';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
+import { toISODate } from '../utils/helpers';
+import { checkForSSEStoreUpdate, type SSEStoreUpdateResult } from '../services/updater';
 import type { CalendarEvent, GoalItem, ScreenName, TaskItem } from '../types';
 
 export const AppNavigator: React.FC = () => {
-  const { isDark, theme } = useTheme();
+  const { isDark, theme, isThemeReady } = useTheme();
   const { isLoading, isAuthenticated, signIn, signOut } = useAuth();
   const {
     categories,
@@ -48,9 +50,10 @@ export const AppNavigator: React.FC = () => {
     updateSettings,
   } = useAppData();
 
-  const [screen, setScreen] = useState<ScreenName>('onboarding');
+  // Default to 'home' so signed-in users never see a 1-frame flash of Onboarding on launch
+  const [screen, setScreen] = useState<ScreenName>('home');
   const [taskInitialFilter, setTaskInitialFilter] = useState<string>('All');
-  const [selectedDay, setSelectedDay] = useState<number>(23);
+  const [selectedDate, setSelectedDate] = useState<string>(() => toISODate(new Date()));
 
   // Modal state
   const [quickAddOpen, setQuickAddOpen] = useState(false);
@@ -63,16 +66,31 @@ export const AppNavigator: React.FC = () => {
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [notifModalOpen, setNotifModalOpen] = useState(false);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
+  const [autoUpdateResult, setAutoUpdateResult] = useState<SSEStoreUpdateResult | null>(null);
+  const didAutoCheckUpdateRef = useRef(false);
 
-  // Auto-route based on SSE OAuth session state
+  // Automatic silent update check against live SSE Stores once on app startup
   useEffect(() => {
-    if (isLoading) return;
-    if (isAuthenticated && screen === 'onboarding') {
-      setScreen('home');
-    } else if (!isAuthenticated && screen !== 'onboarding') {
-      setScreen('onboarding');
-    }
-  }, [isLoading, isAuthenticated, screen]);
+    if (!isThemeReady || isLoading || !isAuthenticated || didAutoCheckUpdateRef.current) return;
+    didAutoCheckUpdateRef.current = true;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await checkForSSEStoreUpdate();
+        if (!cancelled && res.updateAvailable && res.latest?.apk?.url) {
+          setAutoUpdateResult(res);
+          setUpdateModalOpen(true);
+        }
+      } catch {
+        // Silent fail on offline startup; user can always check manually in Profile -> App Updates
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isThemeReady, isLoading, isAuthenticated]);
 
   const navigate = (next: ScreenName, filter?: string) => {
     if (filter) setTaskInitialFilter(filter);
@@ -113,10 +131,11 @@ export const AppNavigator: React.FC = () => {
   const handleLogout = async () => {
     await signOut();
     showToast('Signed out');
-    navigate('onboarding');
+    setScreen('home');
   };
 
-  if (isLoading) {
+  // Wait for both persisted theme & auth session before painting UI (eliminates startup blink)
+  if (!isThemeReady || isLoading) {
     return (
       <View style={[styles.loadingWrap, { backgroundColor: theme.bg }]}>
         <StatusBar style={isDark ? 'light' : 'dark'} />
@@ -125,17 +144,18 @@ export const AppNavigator: React.FC = () => {
     );
   }
 
-  const showBottomNav = isAuthenticated && screen !== 'onboarding' && screen !== 'notes';
+  const activeScreen: ScreenName = isAuthenticated ? (screen === 'onboarding' ? 'home' : screen) : 'onboarding';
+  const showBottomNav = isAuthenticated && activeScreen !== 'onboarding' && activeScreen !== 'notes';
 
   return (
     <View style={[styles.root, { backgroundColor: theme.bg }]}>
-      <StatusBar style={screen === 'profile' || isDark ? 'light' : 'dark'} />
+      <StatusBar style={activeScreen === 'profile' || isDark ? 'light' : 'dark'} />
 
       <View style={styles.content}>
-        {(!isAuthenticated || screen === 'onboarding') && (
+        {activeScreen === 'onboarding' && (
           <OnboardingScreen onContinueWithSSE={handleContinueWithSSE} />
         )}
-        {isAuthenticated && screen === 'home' && (
+        {activeScreen === 'home' && (
           <HomeScreen
             onNavigate={navigate}
             onAddTask={openNewTask}
@@ -143,10 +163,10 @@ export const AppNavigator: React.FC = () => {
             onOpenNotifications={() => setNotifModalOpen(true)}
           />
         )}
-        {isAuthenticated && screen === 'analytics' && (
+        {activeScreen === 'analytics' && (
           <AnalyticsScreen onBack={() => navigate('home')} />
         )}
-        {isAuthenticated && screen === 'tasks' && (
+        {activeScreen === 'tasks' && (
           <TasksScreen
             key={taskInitialFilter}
             initialFilter={taskInitialFilter}
@@ -154,34 +174,37 @@ export const AppNavigator: React.FC = () => {
             onEditTask={openEditTask}
           />
         )}
-        {isAuthenticated && screen === 'calendar' && (
+        {activeScreen === 'calendar' && (
           <CalendarScreen
-            selectedDay={selectedDay}
-            onSelectDay={setSelectedDay}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
             onAddEvent={openNewEvent}
             onEditEvent={openEditEvent}
           />
         )}
-        {isAuthenticated && screen === 'goals' && (
+        {activeScreen === 'goals' && (
           <GoalsScreen onAddGoal={openNewGoal} onEditGoal={openEditGoal} />
         )}
-        {isAuthenticated && screen === 'profile' && (
+        {activeScreen === 'profile' && (
           <ProfileScreen
             onNavigate={navigate}
             onOpenSettings={() => setSettingsModalOpen(true)}
             onOpenNotifications={() => setNotifModalOpen(true)}
-            onOpenUpdates={() => setUpdateModalOpen(true)}
+            onOpenUpdates={() => {
+              setAutoUpdateResult(null);
+              setUpdateModalOpen(true);
+            }}
             onLogout={handleLogout}
           />
         )}
-        {isAuthenticated && screen === 'notes' && (
+        {activeScreen === 'notes' && (
           <QuickNoteScreen onBack={() => navigate('home')} />
         )}
       </View>
 
       {showBottomNav && (
         <BottomNav
-          currentScreen={screen}
+          currentScreen={activeScreen}
           onNavigate={s => navigate(s)}
           onPressFab={() => setQuickAddOpen(true)}
         />
@@ -225,16 +248,16 @@ export const AppNavigator: React.FC = () => {
 
       <EventModal
         visible={eventModalOpen}
-        defaultDay={selectedDay}
+        defaultDate={selectedDate}
         editingEvent={editingEvent}
         onClose={() => setEventModalOpen(false)}
         onCreate={ev => {
           addEvent(ev);
-          setSelectedDay(ev.day);
+          if (ev.date) setSelectedDate(ev.date);
         }}
         onUpdate={(id, updates) => {
           updateEvent(id, updates);
-          if (updates.day) setSelectedDay(updates.day);
+          if (updates.date) setSelectedDate(updates.date);
         }}
         onDelete={deleteEvent}
       />
@@ -265,6 +288,7 @@ export const AppNavigator: React.FC = () => {
 
       <UpdateModal
         visible={updateModalOpen}
+        initialResult={autoUpdateResult}
         onClose={() => setUpdateModalOpen(false)}
         onToast={showToast}
       />

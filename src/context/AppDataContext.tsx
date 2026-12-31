@@ -25,6 +25,14 @@ import {
   updateTaskOnServer,
   upsertNoteOnServer,
 } from '../services/api';
+import {
+  cancelScheduledNotification,
+  configureNotifications,
+  scheduleDailyReminder,
+  scheduleEventNotification,
+  scheduleTaskNotification,
+  sendInstantNotification,
+} from '../services/notifications';
 import { loadJSON, saveJSON } from '../services/storage';
 import { formatShortDate } from '../utils/helpers';
 import { useAuth } from './AuthContext';
@@ -37,7 +45,8 @@ import type {
   TaskItem,
 } from '../types';
 
-const STORAGE_KEY = 'sse_todo_app_data_v1';
+// Bumped to v2 so legacy v1 demo seed data is cleanly cleared
+const STORAGE_KEY = 'sse_todo_app_data_v2';
 
 interface AppDataContextValue {
   tasks: TaskItem[];
@@ -88,6 +97,16 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
+  const pushInAppNotification = (title: string, time = 'Just now') => {
+    const item: NotificationItem = {
+      id: `nt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      time,
+      unread: true,
+    };
+    setNotifications(prev => [item, ...prev].slice(0, 30));
+  };
+
   // Hydrate from local AsyncStorage first (offline-first)
   useEffect(() => {
     loadJSON<{
@@ -95,6 +114,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       events?: CalendarEvent[];
       goals?: GoalItem[];
       notes?: NoteItem[];
+      notifications?: NotificationItem[];
       categories?: string[];
       settings?: AppSettings;
     }>(STORAGE_KEY)
@@ -103,22 +123,31 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (data?.events) setEvents(data.events);
         if (data?.goals) setGoals(data.goals);
         if (data?.notes) setNotes(data.notes);
+        if (data?.notifications) setNotifications(data.notifications);
         if (data?.categories && data.categories.length > 0) setCategories(data.categories);
         if (data?.settings) setSettings(data.settings);
       })
       .finally(() => setHydrated(true));
   }, []);
 
-  // Optional background sync from backend when signed in & apiBaseUrl is set
+  // Configure local notifications & daily reminder once hydrated
+  useEffect(() => {
+    if (!hydrated) return;
+    void configureNotifications().then(() => {
+      void scheduleDailyReminder(settings.dailyReminder, settings.pushNotifications);
+    });
+  }, [hydrated, settings.dailyReminder, settings.pushNotifications]);
+
+  // Background sync from Vercel backend when signed in
   useEffect(() => {
     if (!hydrated || !accessToken || !isBackendConfigured()) return;
     let cancelled = false;
     syncFromServer(accessToken).then(remote => {
       if (cancelled || !remote) return;
-      if (remote.tasks && remote.tasks.length > 0) setTasks(remote.tasks);
-      if (remote.events && remote.events.length > 0) setEvents(remote.events);
-      if (remote.goals && remote.goals.length > 0) setGoals(remote.goals);
-      if (remote.notes && remote.notes.length > 0) setNotes(remote.notes);
+      if (Array.isArray(remote.tasks)) setTasks(remote.tasks);
+      if (Array.isArray(remote.events)) setEvents(remote.events);
+      if (Array.isArray(remote.goals)) setGoals(remote.goals);
+      if (Array.isArray(remote.notes)) setNotes(remote.notes);
       if (remote.categories && remote.categories.length > 0) setCategories(remote.categories);
       if (remote.settings) setSettings(prev => ({ ...prev, ...remote.settings }));
     });
@@ -129,8 +158,16 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   useEffect(() => {
     if (!hydrated) return;
-    void saveJSON(STORAGE_KEY, { tasks, events, goals, notes, categories, settings });
-  }, [tasks, events, goals, notes, categories, settings, hydrated]);
+    void saveJSON(STORAGE_KEY, {
+      tasks,
+      events,
+      goals,
+      notes,
+      notifications,
+      categories,
+      settings,
+    });
+  }, [tasks, events, goals, notes, notifications, categories, settings, hydrated]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -150,12 +187,35 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
     setTasks(prev => [created, ...prev]);
     void createTaskOnServer(accessToken, created);
+    void scheduleTaskNotification(created, settings.pushNotifications).then(notificationId => {
+      if (!notificationId) return;
+      setTasks(prev => prev.map(t => (t.id === created.id ? { ...t, notificationId } : t)));
+    });
+    pushInAppNotification(`Task scheduled: ${created.title}`, created.time);
     showToast('Task added');
   };
 
   const updateTask = (id: string, updates: Partial<TaskItem>) => {
-    setTasks(prev => prev.map(t => (t.id === id ? { ...t, ...updates } : t)));
+    let target: TaskItem | undefined;
+    setTasks(prev =>
+      prev.map(t => {
+        if (t.id !== id) return t;
+        target = { ...t, ...updates };
+        return target;
+      }),
+    );
     void updateTaskOnServer(accessToken, id, updates);
+    if (target) {
+      const updated = target;
+      void cancelScheduledNotification(updated.notificationId).then(async () => {
+        const nextNotifId = await scheduleTaskNotification(updated, settings.pushNotifications);
+        if (nextNotifId !== updated.notificationId) {
+          setTasks(prev =>
+            prev.map(t => (t.id === id ? { ...t, notificationId: nextNotifId } : t)),
+          );
+        }
+      });
+    }
     showToast('Task updated');
   };
 
@@ -164,14 +224,25 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
       prev.map(t => {
         if (t.id !== id) return t;
         const completed = !t.completed;
+        const nextTask = { ...t, completed };
         void updateTaskOnServer(accessToken, id, { completed });
+        if (completed) {
+          void cancelScheduledNotification(t.notificationId);
+          pushInAppNotification(`Completed task: ${t.title}`);
+        } else {
+          void scheduleTaskNotification(nextTask, settings.pushNotifications);
+        }
         showToast(completed ? 'Task completed!' : 'Task marked active');
-        return { ...t, completed };
+        return nextTask;
       }),
     );
   };
 
   const deleteTask = (id: string) => {
+    const existing = tasks.find(t => t.id === id);
+    if (existing?.notificationId) {
+      void cancelScheduledNotification(existing.notificationId);
+    }
     setTasks(prev => prev.filter(t => t.id !== id));
     void deleteTaskOnServer(accessToken, id);
     showToast('Task deleted');
@@ -182,16 +253,43 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const created: CalendarEvent = { ...event, id: `e_${Date.now()}` };
     setEvents(prev => [...prev, created]);
     void createEventOnServer(accessToken, created);
+    void scheduleEventNotification(created, settings.pushNotifications).then(notificationId => {
+      if (!notificationId) return;
+      setEvents(prev => prev.map(e => (e.id === created.id ? { ...e, notificationId } : e)));
+    });
+    pushInAppNotification(`Event scheduled: ${created.title}`, created.time);
     showToast('Event scheduled');
   };
 
   const updateEvent = (id: string, updates: Partial<CalendarEvent>) => {
-    setEvents(prev => prev.map(e => (e.id === id ? { ...e, ...updates } : e)));
+    let target: CalendarEvent | undefined;
+    setEvents(prev =>
+      prev.map(e => {
+        if (e.id !== id) return e;
+        target = { ...e, ...updates };
+        return target;
+      }),
+    );
     void updateEventOnServer(accessToken, id, updates);
+    if (target) {
+      const updated = target;
+      void cancelScheduledNotification(updated.notificationId).then(async () => {
+        const nextNotifId = await scheduleEventNotification(updated, settings.pushNotifications);
+        if (nextNotifId !== updated.notificationId) {
+          setEvents(prev =>
+            prev.map(e => (e.id === id ? { ...e, notificationId: nextNotifId } : e)),
+          );
+        }
+      });
+    }
     showToast('Event updated');
   };
 
   const deleteEvent = (id: string) => {
+    const existing = events.find(e => e.id === id);
+    if (existing?.notificationId) {
+      void cancelScheduledNotification(existing.notificationId);
+    }
     setEvents(prev => prev.filter(e => e.id !== id));
     void deleteEventOnServer(accessToken, id);
     showToast('Event deleted');
@@ -202,6 +300,7 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const created: GoalItem = { ...goal, id: `g_${Date.now()}`, done: 0 };
     setGoals(prev => [...prev, created]);
     void createGoalOnServer(accessToken, created);
+    pushInAppNotification(`New goal created: ${created.title}`);
     showToast('Goal created');
   };
 
@@ -213,6 +312,14 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const done = Math.min(total, updates.done ?? g.done);
         const next = { ...g, ...updates, total, done };
         void updateGoalOnServer(accessToken, id, { ...updates, total, done });
+        if (done === total && g.done < total) {
+          pushInAppNotification(`Goal achieved: ${next.title}!`);
+          void sendInstantNotification(
+            'Goal Completed!',
+            `You finished "${next.title}" (${done}/${total}).`,
+            settings.pushNotifications,
+          );
+        }
         return next;
       }),
     );
@@ -225,6 +332,16 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
         if (g.id !== id) return g;
         const done = Math.max(0, Math.min(g.total, g.done + delta));
         void updateGoalOnServer(accessToken, id, { done });
+        if (done === g.total && g.done < g.total) {
+          pushInAppNotification(`Goal achieved: ${g.title}!`);
+          void sendInstantNotification(
+            'Goal Completed!',
+            `You finished "${g.title}" (${done}/${g.total}).`,
+            settings.pushNotifications,
+          );
+        } else if (delta > 0 && done >= Math.ceil(g.total / 2) && g.done < Math.ceil(g.total / 2)) {
+          pushInAppNotification(`Halfway through "${g.title}" (${done}/${g.total})`);
+        }
         return { ...g, done };
       }),
     );
@@ -303,7 +420,11 @@ export const AppDataProvider: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   const updateSettings = (updates: Partial<AppSettings>) => {
-    setSettings(prev => ({ ...prev, ...updates }));
+    setSettings(prev => {
+      const next = { ...prev, ...updates };
+      void scheduleDailyReminder(next.dailyReminder, next.pushNotifications);
+      return next;
+    });
     void updateSettingsOnServer(accessToken, updates);
     showToast('Settings updated');
   };

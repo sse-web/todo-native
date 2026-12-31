@@ -13,7 +13,7 @@ module.exports = async function handler(req, res) {
 
     if (req.method === 'GET') {
       const events = await CalendarEvent.find({ userId: user.userId })
-        .sort({ day: 1, time: 1 })
+        .sort({ date: 1, day: 1, time: 1 })
         .lean();
       return res.status(200).json(events.map(stripMeta));
     }
@@ -27,6 +27,7 @@ module.exports = async function handler(req, res) {
           $set: {
             id,
             userId: user.userId,
+            date: String(body.date || ''),
             day: Number(body.day) || 1,
             time: String(body.time || '10:00 AM'),
             title: String(body.title || '').trim() || 'Untitled Event',
@@ -42,7 +43,7 @@ module.exports = async function handler(req, res) {
     if (req.method === 'PATCH') {
       if (!idParam) return res.status(400).json({ error: 'Event id is required' });
       const body = getBody(req);
-      const allowed = ['day', 'time', 'title', 'meta', 'color'];
+      const allowed = ['date', 'day', 'time', 'title', 'meta', 'color'];
       const updates = {};
       for (const key of allowed) {
         if (body[key] !== undefined) updates[key] = body[key];

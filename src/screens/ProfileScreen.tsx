@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { useAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
+import { APP_VERSION } from '../services/updater';
 import { calculateTaskStats } from '../utils/helpers';
 import type { ScreenName } from '../types';
 
@@ -57,7 +58,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       icon: 'help-circle-outline',
       onPress: () => showToast('Support: support@sse.world'),
     },
-    { key: 'updates', label: 'App Updates & Patches', icon: 'cloud-download-outline', rightText: 'v1.0.0', onPress: onOpenUpdates },
+    { key: 'updates', label: 'App Updates', icon: 'cloud-download-outline', rightText: `v${APP_VERSION}`, onPress: onOpenUpdates },
     { key: 'settings', label: 'Settings', icon: 'settings-outline', onPress: onOpenSettings },
   ];
 

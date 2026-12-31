@@ -34,15 +34,20 @@ export interface TaskItem {
   completed: boolean;
   homeFeatured?: boolean;
   isUserAdded?: boolean;
+  notificationId?: string;
 }
 
 export interface CalendarEvent {
   id: string;
+  /** ISO local date string: YYYY-MM-DD */
+  date?: string;
+  /** Day of month (1-31) kept for backward compatibility */
   day: number;
   time: string;
   title: string;
   meta: string;
   color: AccentColor;
+  notificationId?: string;
 }
 
 export interface GoalItem {
@@ -76,13 +81,6 @@ export interface AppSettings {
   dailyReminder: string;
   startWeekMonday: boolean;
   autoBackup: boolean;
-}
-
-export interface AnalyticsSnapshot {
-  score: number;
-  delta: string;
-  sub: string;
-  series: number[];
 }
 
 export type AnalyticsTab = 'Overview' | 'Productivity' | 'Goals';

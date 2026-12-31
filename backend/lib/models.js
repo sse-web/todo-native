@@ -42,6 +42,7 @@ const CalendarEventSchema = new mongoose.Schema(
   {
     id: { type: String, required: true, index: true },
     userId: { type: String, required: true, index: true },
+    date: { type: String, default: '' },
     day: { type: Number, required: true, min: 1, max: 31 },
     time: { type: String, required: true },
     title: { type: String, required: true, trim: true },

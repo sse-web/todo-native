@@ -1,210 +1,163 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BottomSheetModal } from './BottomSheetModal';
 import { AppIcon } from './AppIcon';
 import { useTheme } from '../context/ThemeContext';
 import {
   APP_PACKAGE_ID,
+  APP_VERSION,
+  APP_VERSION_CODE,
   checkForSSEStoreUpdate,
-  loadUpdaterState,
-  parseLocalPatchInput,
-  saveUpdaterState,
+  formatBytes,
+  getStoreAppPageUrl,
+  openUpdateDownload,
   SSE_STORES_BASE_URL,
-  type PatchManifest,
-  type UpdaterState,
+  type SSEStoreUpdateResult,
 } from '../services/updater';
 
 interface UpdateModalProps {
   visible: boolean;
+  initialResult?: SSEStoreUpdateResult | null;
   onClose: () => void;
   onToast: (msg: string) => void;
 }
 
-export const UpdateModal: React.FC<UpdateModalProps> = ({ visible, onClose, onToast }) => {
+export const UpdateModal: React.FC<UpdateModalProps> = ({
+  visible,
+  initialResult,
+  onClose,
+  onToast,
+}) => {
   const { theme } = useTheme();
-  const [updater, setUpdater] = useState<UpdaterState | null>(null);
   const [checking, setChecking] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [patchInput, setPatchInput] = useState('');
-  const [available, setAvailable] = useState<PatchManifest | null>(null);
+  const [result, setResult] = useState<SSEStoreUpdateResult | null>(initialResult ?? null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!visible) return;
-    loadUpdaterState().then(s => {
-      setUpdater(s);
-      setStatusMsg(
-        s.testingMode
-          ? 'Testing mode ON — remote check to sse-stores.vercel.app is paused.'
-          : 'Ready to check sse-stores.vercel.app for updates.',
-      );
-    });
-  }, [visible]);
-
-  const toggleTestingMode = async (val: boolean) => {
-    if (!updater) return;
-    const next = { ...updater, testingMode: val };
-    setUpdater(next);
-    await saveUpdaterState(next);
-    setAvailable(null);
-    setStatusMsg(
-      val
-        ? 'Testing mode ON — remote check to sse-stores.vercel.app is paused.'
-        : `Live mode ON — checks ${SSE_STORES_BASE_URL}`,
-    );
-  };
-
-  const handleCheckUpdates = async () => {
-    if (!updater) return;
+  const runCheck = async (forceRefresh = false) => {
     setChecking(true);
-    setAvailable(null);
+    setErrorMsg(null);
     try {
-      const result = await checkForSSEStoreUpdate(updater);
-      setAvailable(result);
-      setStatusMsg(result.releaseNotes ?? 'Check complete.');
+      const res = await checkForSSEStoreUpdate({ forceRefresh });
+      setResult(res);
+      if (res.error) setErrorMsg(res.error);
     } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Unable to reach SSE Stores.');
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to reach SSE Stores.');
     } finally {
       setChecking(false);
     }
   };
 
-  const handleUploadPatch = async () => {
-    if (!updater) return;
+  useEffect(() => {
+    if (!visible) return;
+    if (initialResult) {
+      setResult(initialResult);
+      setErrorMsg(initialResult.error ?? null);
+    } else {
+      void runCheck(false);
+    }
+  }, [visible, initialResult]);
+
+  const handleInstall = async () => {
+    const apkUrl = result?.latest?.apk?.url;
+    if (!apkUrl) {
+      onToast('No APK download URL found in release manifest.');
+      return;
+    }
     try {
-      const patch = parseLocalPatchInput(patchInput, `${updater.installedVersion}-patch`);
-      const next: UpdaterState = {
-        ...updater,
-        installedVersion: patch.version,
-        installedVersionCode: patch.versionCode,
-        installedSha: patch.sha256,
-        appliedPatches: [patch, ...updater.appliedPatches].slice(0, 5),
-      };
-      setUpdater(next);
-      await saveUpdaterState(next);
-      setPatchInput('');
-      setStatusMsg(`Patch applied locally: v${patch.version} (${patch.patchFormat})`);
-      onToast(`Local patch v${patch.version} staged!`);
-    } catch (err) {
-      setStatusMsg(err instanceof Error ? err.message : 'Invalid patch payload.');
+      await openUpdateDownload(apkUrl);
+      onToast(`Downloading v${result?.latest?.version} from SSE Stores…`);
+    } catch {
+      onToast('Could not open update download link.');
     }
   };
 
+  const latest = result?.latest ?? null;
+  const hasUpdate = Boolean(result?.updateAvailable && latest?.apk?.url);
+
   return (
-    <BottomSheetModal visible={visible} title="App Updates & Patches" onClose={onClose}>
-      {!updater ? (
-        <ActivityIndicator color={theme.brand} style={{ padding: 24 }} />
-      ) : (
-        <View style={styles.wrap}>
-          {/* Current Version Card */}
-          <View style={[styles.infoCard, { backgroundColor: theme.brandSoft, borderColor: theme.border }]}>
-            <AppIcon name="shield-checkmark" size={20} color={theme.brand} />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.infoTitle, { color: theme.textPrimary }]}>
-                SSE To-Do v{updater.installedVersion}
-              </Text>
-              <Text style={[styles.infoSub, { color: theme.textSecondary }]}>
-                {APP_PACKAGE_ID} • {updater.testingMode ? 'Testing Mode' : 'SSE Stores Live'}
-              </Text>
-            </View>
-          </View>
-
-          {/* Testing Mode Toggle */}
-          <View style={[styles.switchRow, { backgroundColor: theme.inputBg }]}>
-            <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={[styles.rowTitle, { color: theme.textPrimary }]}>Testing Mode (Skip Remote Check)</Text>
-              <Text style={[styles.rowSub, { color: theme.textMuted }]}>
-                Disables auto version checks on sse-stores.vercel.app
-              </Text>
-            </View>
-            <Switch
-              value={updater.testingMode}
-              onValueChange={toggleTestingMode}
-              trackColor={{ false: theme.border, true: theme.brand }}
-              thumbColor="#FFFFFF"
-            />
-          </View>
-
-          {/* Check Updates Button */}
-          <Pressable
-            onPress={handleCheckUpdates}
-            disabled={checking}
-            style={[styles.secondaryBtn, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
-            {checking ? (
-              <ActivityIndicator size="small" color={theme.brand} />
-            ) : (
-              <AppIcon name="refresh-outline" size={17} color={theme.textPrimary} />
-            )}
-            <Text style={[styles.secondaryBtnText, { color: theme.textPrimary }]}>
-              {updater.testingMode ? 'Check Status (Paused)' : 'Check SSE Stores for Updates'}
+    <BottomSheetModal visible={visible} title="App Updates" onClose={onClose}>
+      <View style={styles.wrap}>
+        {/* Current Version Card */}
+        <View style={[styles.infoCard, { backgroundColor: theme.brandSoft, borderColor: theme.border }]}>
+          <AppIcon name="shield-checkmark" size={20} color={theme.brand} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.infoTitle, { color: theme.textPrimary }]}>
+              SSE To-Do v{APP_VERSION} ({APP_VERSION_CODE})
             </Text>
-          </Pressable>
+            <Text style={[styles.infoSub, { color: theme.textSecondary }]}>
+              {APP_PACKAGE_ID} • {SSE_STORES_BASE_URL.replace(/^https?:\/\//, '')}
+            </Text>
+          </View>
+        </View>
 
-          {statusMsg && (
-            <View style={[styles.statusBox, { backgroundColor: theme.inputBg, borderColor: theme.border }]}>
-              <Text style={[styles.statusText, { color: theme.textSecondary }]}>{statusMsg}</Text>
-            </View>
-          )}
-
-          {available && (available.mode === 'patch' || available.mode === 'full') && (
+        {/* Live Update Status */}
+        {checking ? (
+          <View style={[styles.statusBox, { backgroundColor: theme.inputBg, borderColor: theme.border }]}>
+            <ActivityIndicator size="small" color={theme.brand} />
+            <Text style={[styles.statusText, { color: theme.textSecondary }]}>
+              Checking SSE Stores for updates…
+            </Text>
+          </View>
+        ) : errorMsg ? (
+          <View style={[styles.statusBox, { backgroundColor: theme.inputBg, borderColor: theme.border }]}>
+            <AppIcon name="alert-circle-outline" size={18} color="#F59E0B" />
+            <Text style={[styles.statusText, { color: theme.textSecondary, flex: 1 }]}>
+              {errorMsg}
+            </Text>
+          </View>
+        ) : hasUpdate && latest ? (
+          <View style={[styles.updateCard, { backgroundColor: theme.inputBg, borderColor: theme.brand }]}>
+            <Text style={[styles.updateHeading, { color: theme.brand }]}>
+              New Update Available — v{latest.version}
+            </Text>
+            <Text style={[styles.updateMeta, { color: theme.textMuted }]}>
+              Build {latest.versionCode} • APK size {formatBytes(latest.apk.size)}
+              {latest.patches.length > 0 ? ` • ${latest.patches.length} delta patch(es) ready` : ''}
+            </Text>
+            {!!latest.notes && (
+              <Text style={[styles.notesText, { color: theme.textPrimary }]}>{latest.notes}</Text>
+            )}
             <Pressable
-              onPress={() => onToast(`Ready to download ${available.mode} v${available.version}`)}
+              onPress={handleInstall}
               style={[styles.primaryBtn, { backgroundColor: theme.brand }]}>
               <AppIcon name="cloud-download-outline" size={18} color="#FFFFFF" />
-              <Text style={styles.primaryBtnText}>
-                Install {available.mode === 'patch' ? 'SSEDIFF1 Patch' : 'Full APK'} v{available.version}
-              </Text>
+              <Text style={styles.primaryBtnText}>Download &amp; Install v{latest.version}</Text>
             </Pressable>
-          )}
+          </View>
+        ) : (
+          <View style={[styles.statusBox, { backgroundColor: theme.inputBg, borderColor: theme.border }]}>
+            <AppIcon name="checkmark-circle" size={18} color="#10B981" />
+            <Text style={[styles.statusText, { color: theme.textSecondary, flex: 1 }]}>
+              You are on the latest version of SSE To-Do.
+            </Text>
+          </View>
+        )}
 
-          {/* Local Patch Upload Section (Testing Mode) */}
-          <View style={[styles.divider, { backgroundColor: theme.border }]} />
-          <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>
-            Upload Local Patch (Testing)
+        {/* Action Buttons */}
+        <Pressable
+          onPress={() => runCheck(true)}
+          disabled={checking}
+          style={[styles.secondaryBtn, { backgroundColor: theme.surfaceMuted, borderColor: theme.border }]}>
+          <AppIcon name="refresh-outline" size={17} color={theme.textPrimary} />
+          <Text style={[styles.secondaryBtnText, { color: theme.textPrimary }]}>
+            Check Again
           </Text>
-          <Text style={[styles.rowSub, { color: theme.textMuted }]}>
-            Paste a local patch manifest JSON or enter a `.patch` / `.apk` file path to test patching offline without hitting sse-stores.vercel.app.
-          </Text>
-          <TextInput
-            value={patchInput}
-            onChangeText={setPatchInput}
-            multiline
-            placeholder={'e.g., {"version":"1.0.1","patchFormat":"SSEDIFF1","savingsPercent":72}'}
-            placeholderTextColor={theme.textMuted}
-            style={[
-              styles.patchInput,
-              { backgroundColor: theme.inputBg, borderColor: theme.border, color: theme.textPrimary },
-            ]}
-            textAlignVertical="top"
-          />
-          <Pressable
-            onPress={handleUploadPatch}
-            style={[styles.primaryBtn, { backgroundColor: theme.brand }]}>
-            <AppIcon name="cloud-upload-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.primaryBtnText}>Upload &amp; Apply Local Patch</Text>
-          </Pressable>
+        </Pressable>
 
-          {/* Applied Patches History */}
-          {updater.appliedPatches.length > 0 && (
-            <View style={{ gap: 6, marginTop: 4 }}>
-              <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Staged Patches</Text>
-              {updater.appliedPatches.map((p, i) => (
-                <View key={`${p.version}_${i}`} style={[styles.patchRow, { backgroundColor: theme.inputBg }]}>
-                  <Text style={[styles.patchRowText, { color: theme.textPrimary }]}>
-                    v{p.version} ({p.patchFormat ?? 'PATCH'})
-                  </Text>
-                  <Text style={[styles.rowSub, { color: theme.textMuted }]}>{p.source}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-        </View>
-      )}
+        <Pressable
+          onPress={() => void Linking.openURL(getStoreAppPageUrl())}
+          style={styles.storeLink}>
+          <Text style={[styles.storeLinkText, { color: theme.brand }]}>
+            Open SSE To-Do on SSE Stores →
+          </Text>
+        </Pressable>
+      </View>
     </BottomSheetModal>
   );
 };
 
 const styles = StyleSheet.create({
-  wrap: { gap: 10 },
+  wrap: { gap: 12 },
   infoCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -215,15 +168,34 @@ const styles = StyleSheet.create({
   },
   infoTitle: { fontSize: 14, fontWeight: '700' },
   infoSub: { fontSize: 11, marginTop: 2 },
-  switchRow: {
+  statusBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 12,
+    gap: 10,
+    padding: 13,
     borderRadius: 14,
+    borderWidth: 1,
   },
-  rowTitle: { fontSize: 13, fontWeight: '600' },
-  rowSub: { fontSize: 11, lineHeight: 15, marginTop: 2 },
+  statusText: { fontSize: 12.5, lineHeight: 18 },
+  updateCard: {
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    gap: 8,
+  },
+  updateHeading: { fontSize: 14.5, fontWeight: '800' },
+  updateMeta: { fontSize: 11.5 },
+  notesText: { fontSize: 12.5, lineHeight: 18, marginTop: 2 },
+  primaryBtn: {
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 999,
+  },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
   secondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -234,33 +206,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   secondaryBtnText: { fontSize: 13, fontWeight: '700' },
-  statusBox: { padding: 10, borderRadius: 12, borderWidth: 1 },
-  statusText: { fontSize: 12, lineHeight: 17 },
-  divider: { height: 1, marginVertical: 4 },
-  sectionTitle: { fontSize: 13.5, fontWeight: '700' },
-  patchInput: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 12.5,
-    minHeight: 72,
-  },
-  primaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 13,
-    borderRadius: 999,
-  },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
-  patchRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  patchRowText: { fontSize: 12, fontWeight: '600' },
+  storeLink: { alignItems: 'center', paddingVertical: 4 },
+  storeLinkText: { fontSize: 12.5, fontWeight: '600' },
 });

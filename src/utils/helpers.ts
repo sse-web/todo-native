@@ -1,5 +1,22 @@
 import type { TaskItem, TaskPriority } from '../types';
 
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_FULL = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 export function calculateTaskStats(tasks: TaskItem[]) {
   const total = tasks.length;
   const completed = tasks.filter(t => t.completed).length;
@@ -8,13 +25,8 @@ export function calculateTaskStats(tasks: TaskItem[]) {
 
   const todayTasks = tasks.filter(t => t.bucket === 'today');
   const todayDone = todayTasks.filter(t => t.completed).length;
-  const isDefaultSeed = todayDone === 4 && todayTasks.length === 8;
-
-  const dailyPct = isDefaultSeed
-    ? 72
-    : Math.round((todayDone / Math.max(todayTasks.length, 1)) * 100);
-  const dailyDoneLabel = isDefaultSeed ? 4 : todayDone;
-  const dailyTotalLabel = isDefaultSeed ? 6 : todayTasks.length;
+  const dailyPct =
+    todayTasks.length === 0 ? 0 : Math.round((todayDone / todayTasks.length) * 100);
 
   return {
     total,
@@ -22,8 +34,8 @@ export function calculateTaskStats(tasks: TaskItem[]) {
     inProgress,
     overdue,
     dailyPct,
-    dailyDoneLabel,
-    dailyTotalLabel,
+    dailyDoneLabel: todayDone,
+    dailyTotalLabel: todayTasks.length,
   };
 }
 
@@ -58,4 +70,60 @@ export function formatShortDate(date = new Date()): string {
     day: 'numeric',
     year: 'numeric',
   });
+}
+
+/** Local YYYY-MM-DD key (avoids UTC off-by-one shifts). */
+export function toISODate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function fromISODate(iso: string): Date {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return new Date();
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0, 0);
+}
+
+export function addDays(date: Date, days: number): Date {
+  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + days, 12, 0, 0, 0);
+  return next;
+}
+
+/** Returns the 7 Date objects for the week containing `anchor`. */
+export function getWeekDates(anchor: Date, startWeekMonday = true): Date[] {
+  const dow = anchor.getDay(); // 0=Sun..6=Sat
+  const offsetToStart = startWeekMonday ? (dow === 0 ? -6 : 1 - dow) : -dow;
+  const start = addDays(anchor, offsetToStart);
+  return Array.from({ length: 7 }, (_, i) => addDays(start, i));
+}
+
+export function getShortDayName(date: Date): string {
+  return DAYS_SHORT[date.getDay()];
+}
+
+/**
+ * Formats the week header:
+ * - Same month: "December 2026"
+ * - Spans two months: "Dec 2026 - Jan 2027" (or "Nov 2026 - Dec 2026")
+ */
+export function formatWeekHeader(weekDates: Date[]): string {
+  if (weekDates.length === 0) return '';
+  const first = weekDates[0];
+  const last = weekDates[weekDates.length - 1];
+  const m1 = first.getMonth();
+  const y1 = first.getFullYear();
+  const m2 = last.getMonth();
+  const y2 = last.getFullYear();
+
+  if (m1 === m2 && y1 === y2) {
+    return `${MONTHS_FULL[m1]} ${y1}`;
+  }
+  return `${MONTHS_SHORT[m1]} ${y1} - ${MONTHS_SHORT[m2]} ${y2}`;
+}
+
+export function formatReadableISODate(iso: string): string {
+  const d = fromISODate(iso);
+  return `${MONTHS_SHORT[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
 }

@@ -17,6 +17,13 @@ interface HomeScreenProps {
   onOpenNotifications: () => void;
 }
 
+function getTimeGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good Morning,';
+  if (hour < 17) return 'Good Afternoon,';
+  return 'Good Evening,';
+}
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   onNavigate,
   onAddTask,
@@ -69,7 +76,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Greeting Header */}
       <View style={styles.header}>
         <View>
-          <Text style={[styles.greetingSub, { color: theme.textSecondary }]}>Good Morning,</Text>
+          <Text style={[styles.greetingSub, { color: theme.textSecondary }]}>
+            {getTimeGreeting()}
+          </Text>
           <Text style={[styles.greetingName, { color: theme.textPrimary }]}>
             {user?.firstName || 'there'} 👋
           </Text>
@@ -105,7 +114,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {stats.dailyDoneLabel} of {stats.dailyTotalLabel} tasks done
             </Text>
             <Text style={[styles.progressCopy, { color: theme.textSecondary }]}>
-              Keep going!{'\n'}You're doing great!
+              {stats.dailyTotalLabel === 0
+                ? 'Add your first task to start tracking progress.'
+                : stats.dailyPct === 100
+                  ? 'All caught up! Great job today.'
+                  : "Keep going!\nYou're doing great!"}
             </Text>
           </View>
         </View>
@@ -161,39 +174,51 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </Pressable>
         </View>
         <View style={{ gap: 10, marginTop: 10 }}>
-          {homeTasks.map(task => (
-            <View
-              key={task.id}
-              style={[styles.taskCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-              <Pressable
-                onPress={() => toggleTask(task.id)}
-                style={[
-                  styles.checkCircle,
-                  task.completed
-                    ? { backgroundColor: theme.success, borderColor: theme.success }
-                    : { borderColor: theme.textMuted },
-                ]}>
-                {task.completed && <AppIcon name="checkmark" size={14} color="#FFFFFF" />}
-              </Pressable>
-              <Pressable onPress={() => onEditTask(task)} style={{ flex: 1 }}>
-                <Text
-                  numberOfLines={1}
+          {homeTasks.length === 0 ? (
+            <Pressable
+              onPress={onAddTask}
+              style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <AppIcon name="checkbox-outline" size={26} color={theme.textMuted} />
+              <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>No tasks yet</Text>
+              <Text style={[styles.emptySub, { color: theme.textMuted }]}>
+                Tap to create your first task for today.
+              </Text>
+            </Pressable>
+          ) : (
+            homeTasks.map(task => (
+              <View
+                key={task.id}
+                style={[styles.taskCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+                <Pressable
+                  onPress={() => toggleTask(task.id)}
                   style={[
-                    styles.taskTitle,
-                    {
-                      color: task.completed ? theme.textMuted : theme.textPrimary,
-                      textDecorationLine: task.completed ? 'line-through' : 'none',
-                    },
+                    styles.checkCircle,
+                    task.completed
+                      ? { backgroundColor: theme.success, borderColor: theme.success }
+                      : { borderColor: theme.textMuted },
                   ]}>
-                  {task.title}
-                </Text>
-                <Text style={[styles.taskTime, { color: theme.textMuted }]}>{task.time}</Text>
-              </Pressable>
-              <Pressable onPress={() => onEditTask(task)} style={styles.editIconBtn}>
-                <AppIcon name="pencil-outline" size={16} color={theme.textMuted} />
-              </Pressable>
-            </View>
-          ))}
+                  {task.completed && <AppIcon name="checkmark" size={14} color="#FFFFFF" />}
+                </Pressable>
+                <Pressable onPress={() => onEditTask(task)} style={{ flex: 1 }}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.taskTitle,
+                      {
+                        color: task.completed ? theme.textMuted : theme.textPrimary,
+                        textDecorationLine: task.completed ? 'line-through' : 'none',
+                      },
+                    ]}>
+                    {task.title}
+                  </Text>
+                  <Text style={[styles.taskTime, { color: theme.textMuted }]}>{task.time}</Text>
+                </Pressable>
+                <Pressable onPress={() => onEditTask(task)} style={styles.editIconBtn}>
+                  <AppIcon name="pencil-outline" size={16} color={theme.textMuted} />
+                </Pressable>
+              </View>
+            ))
+          )}
         </View>
       </View>
     </ScrollView>
@@ -252,6 +277,17 @@ const styles = StyleSheet.create({
   qaItem: { alignItems: 'center', gap: 7, width: '23%' },
   qaIconBox: { width: 58, height: 58, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   qaLabel: { fontSize: 11.5, fontWeight: '500' },
+  emptyCard: {
+    borderRadius: 18,
+    paddingVertical: 22,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    gap: 5,
+  },
+  emptyTitle: { fontSize: 14, fontWeight: '700', marginTop: 2 },
+  emptySub: { fontSize: 12, textAlign: 'center' },
   taskCard: {
     borderRadius: 18,
     paddingHorizontal: 14,

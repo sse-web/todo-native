@@ -9,7 +9,7 @@
     "newArchEnabled": false,
     "splash": {
       "image": "./assets/splash-icon.png",
-      "backgroundColor": "#EEF2FF",
+      "backgroundColor": "#0F172A",
       "resizeMode": "contain"
     },
     "ios": {
@@ -18,6 +18,7 @@
     },
     "android": {
       "package": "sse.world.todo",
+      "versionCode": 10000,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#5354E0"
@@ -44,6 +45,11 @@
     ],
     "extra": {
       "apiBaseUrl": "https://todo-native-backend.vercel.app",
+      "updates": {
+        "baseUrl": "https://sse-stores.vercel.app",
+        "slug": "sse-todo",
+        "edition": "full"
+      },
       "sseAuth": {
         "issuer": "https://sse-account.vercel.app",
         "clientId": "DAlOKVaDMNvlVXaLyUJFebaCtylTpmMf",

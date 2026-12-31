@@ -1,69 +1,136 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AppIcon } from '../components/AppIcon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppData } from '../context/AppDataContext';
 import { useTheme } from '../context/ThemeContext';
-import { CALENDAR_DAYS } from '../data/seedData';
 import { ACCENT_MAP } from '../theme/colors';
+import {
+  addDays,
+  formatReadableISODate,
+  formatWeekHeader,
+  fromISODate,
+  getShortDayName,
+  getWeekDates,
+  toISODate,
+} from '../utils/helpers';
 import type { CalendarEvent } from '../types';
 
 interface CalendarScreenProps {
-  selectedDay: number;
-  onSelectDay: (day: number) => void;
+  selectedDate: string;
+  onSelectDate: (isoDate: string) => void;
   onAddEvent: () => void;
   onEditEvent: (event: CalendarEvent) => void;
 }
 
 export const CalendarScreen: React.FC<CalendarScreenProps> = ({
-  selectedDay,
-  onSelectDay,
+  selectedDate,
+  onSelectDate,
   onAddEvent,
   onEditEvent,
 }) => {
   const { isDark, theme } = useTheme();
-  const { events } = useAppData();
+  const { events, settings } = useAppData();
   const insets = useSafeAreaInsets();
-  const [monthLabel, setMonthLabel] = useState('April 2025');
 
-  const dayEvents = events.filter(e => e.day === selectedDay);
+  const todayISO = useMemo(() => toISODate(new Date()), []);
+  const [weekAnchor, setWeekAnchor] = useState<Date>(() => fromISODate(selectedDate));
+
+  const weekDates = useMemo(
+    () => getWeekDates(weekAnchor, settings.startWeekMonday),
+    [weekAnchor, settings.startWeekMonday],
+  );
+
+  const headerLabel = useMemo(() => formatWeekHeader(weekDates), [weekDates]);
+  const isCurrentWeek = weekDates.some(d => toISODate(d) === todayISO);
+
+  const shiftWeek = (deltaDays: number) => {
+    const nextAnchor = addDays(weekAnchor, deltaDays);
+    setWeekAnchor(nextAnchor);
+    onSelectDate(toISODate(nextAnchor));
+  };
+
+  const jumpToToday = () => {
+    const now = new Date();
+    setWeekAnchor(now);
+    onSelectDate(toISODate(now));
+  };
+
+  const matchesDate = (ev: CalendarEvent, iso: string) => {
+    if (ev.date) return ev.date === iso;
+    const d = fromISODate(iso);
+    return ev.day === d.getDate();
+  };
+
+  const dayEvents = events.filter(e => matchesDate(e, selectedDate));
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: theme.bg }}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
       showsVerticalScrollIndicator={false}>
-      <Text style={[styles.title, { color: theme.textPrimary }]}>Calendar</Text>
+      <View style={styles.titleRow}>
+        <Text style={[styles.title, { color: theme.textPrimary }]}>Calendar</Text>
+        {!isCurrentWeek && (
+          <Pressable
+            onPress={jumpToToday}
+            style={[styles.todayPill, { backgroundColor: theme.brandSoft }]}>
+            <Text style={[styles.todayPillText, { color: theme.brand }]}>Today</Text>
+          </Pressable>
+        )}
+      </View>
 
-      {/* Month Switcher */}
+      {/* Week Switcher (moves 1 week at a time; shows "Dec 2026 - Jan 2027" across months) */}
       <View style={styles.monthRow}>
-        <Pressable onPress={() => setMonthLabel(m => (m === 'April 2025' ? 'March 2025' : 'April 2025'))}>
-          <AppIcon name="chevron-back" size={20} color={theme.textSecondary} />
+        <Pressable
+          onPress={() => shiftWeek(-7)}
+          hitSlop={10}
+          style={[styles.arrowBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <AppIcon name="chevron-back" size={18} color={theme.textSecondary} />
         </Pressable>
-        <Text style={[styles.monthText, { color: theme.textPrimary }]}>{monthLabel}</Text>
-        <Pressable onPress={() => setMonthLabel(m => (m === 'April 2025' ? 'May 2025' : 'April 2025'))}>
-          <AppIcon name="chevron-forward" size={20} color={theme.textSecondary} />
+        <Text style={[styles.monthText, { color: theme.textPrimary }]}>{headerLabel}</Text>
+        <Pressable
+          onPress={() => shiftWeek(7)}
+          hitSlop={10}
+          style={[styles.arrowBtn, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <AppIcon name="chevron-forward" size={18} color={theme.textSecondary} />
         </Pressable>
       </View>
 
-      {/* 7-Day Strip */}
+      {/* 7-Day Real Week Strip */}
       <View style={styles.weekRow}>
-        {CALENDAR_DAYS.map(d => {
-          const active = d.num === selectedDay;
-          const hasEvents = events.some(e => e.day === d.num);
+        {weekDates.map(d => {
+          const iso = toISODate(d);
+          const active = iso === selectedDate;
+          const isToday = iso === todayISO;
+          const hasEvents = events.some(e => matchesDate(e, iso));
           return (
             <Pressable
-              key={d.num}
-              onPress={() => onSelectDay(d.num)}
+              key={iso}
+              onPress={() => onSelectDate(iso)}
               style={[
                 styles.dayPill,
-                { backgroundColor: active ? theme.brand : 'transparent' },
+                {
+                  backgroundColor: active
+                    ? theme.brand
+                    : isToday
+                      ? theme.brandSoft
+                      : 'transparent',
+                },
               ]}>
-              <Text style={[styles.dow, { color: active ? 'rgba(255,255,255,0.8)' : theme.textMuted }]}>
-                {d.dow}
+              <Text
+                style={[
+                  styles.dow,
+                  { color: active ? 'rgba(255,255,255,0.85)' : theme.textMuted },
+                ]}>
+                {getShortDayName(d)}
               </Text>
-              <Text style={[styles.dayNum, { color: active ? '#FFFFFF' : theme.textPrimary }]}>
-                {d.num}
+              <Text
+                style={[
+                  styles.dayNum,
+                  { color: active ? '#FFFFFF' : isToday ? theme.brand : theme.textPrimary },
+                ]}>
+                {d.getDate()}
               </Text>
               <View
                 style={[
@@ -84,7 +151,7 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
         {dayEvents.length === 0 ? (
           <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text style={[styles.emptyTitle, { color: theme.textPrimary }]}>
-              No events on April {selectedDay}
+              No events on {formatReadableISODate(selectedDate)}
             </Text>
             <Text style={[styles.emptySub, { color: theme.textMuted }]}>
               Tap "+ Add Event" below to schedule something.
@@ -125,8 +192,19 @@ export const CalendarScreen: React.FC<CalendarScreenProps> = ({
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 28, gap: 18, flexGrow: 1 },
+  titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { fontSize: 25, fontWeight: '800', letterSpacing: -0.4 },
-  monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 6 },
+  todayPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
+  todayPillText: { fontSize: 12, fontWeight: '700' },
+  monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  arrowBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   monthText: { fontSize: 15, fontWeight: '700' },
   weekRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 4 },
   dayPill: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 16, gap: 4 },
